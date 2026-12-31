@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>studygraph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/learn.css?v={{ css_v }}">
+{% if building %}<meta http-equiv="refresh" content="30">{% endif %}
+</head>
+<body>
+<header><span class="brand">studygraph</span></header>
+<main class="home">
+  <h1>Your courses</h1>
+  {% for c in courses %}
+  <div class="panel course">
+    {% if c.state == "ready" %}
+    <a class="title" href="{{ c.link }}">{{ c.title }}</a>
+    <div class="progress"><span><b>{{ c.progress.known }}</b> of {{ c.progress.total }} definitions known</span>
+      <div class="bar"><div style="width: {{ c.progress.pct }}%"></div></div></div>
+    {% else %}
+    <span class="title">{{ c.title }}</span>
+    <p class="state">
+      {% if c.state == "building" %}Building: reading the notes and writing summaries. This page refreshes by itself.
+      {% elif c.state in ("new", "changed") %}Not built yet: it is built when the app starts (or run <code>uv run sg-course build {{ c.name }}</code>).
+      {% elif c.state == "no zip" %}Needs exactly one .zip with the LaTeX source in {{ root }}/{{ c.name }}/.
+      {% else %}{{ c.state }}{% endif %}
+    </p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="panel course"><p class="state">No courses yet. Make a folder in {{ root }}/ with your PDFs and a .zip of
+    their LaTeX source, then restart the app.</p></div>
+  {% endfor %}
+</main>
+</body>
+</html>

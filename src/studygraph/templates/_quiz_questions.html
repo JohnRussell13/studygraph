@@ -7,12 +7,12 @@
   {% if item.type == "choice" %}
   <div class="options">
     {% for o in item.options %}
-    <button type="button" hx-post="/learn/quiz/{{ term.term | urlencode }}/answer" hx-target="#q{{ i }}" hx-swap="outerHTML"
+    <button type="button" hx-post="{{ base }}/quiz/{{ term.term | urlencode }}/answer" hx-target="#q{{ i }}" hx-swap="outerHTML"
             hx-vals='{"q": {{ i }}, "choice": {{ loop.index0 }}}'>{{ o }}</button>
     {% endfor %}
   </div>
   {% else %}
-  <form class="open" hx-post="/learn/quiz/{{ term.term | urlencode }}/answer" hx-target="#q{{ i }}" hx-swap="outerHTML"
+  <form class="open" hx-post="{{ base }}/quiz/{{ term.term | urlencode }}/answer" hx-target="#q{{ i }}" hx-swap="outerHTML"
         hx-vals='{"q": {{ i }}}' hx-indicator="#grading{{ i }}" hx-disabled-elt="find button, find textarea">
     <textarea name="text" rows="3" placeholder="Your answer (LaTeX in $...$ is fine)" required></textarea>
     <div class="row"><button type="submit" class="secondary">Check</button>

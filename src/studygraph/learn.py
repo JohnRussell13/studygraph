@@ -1,6 +1,8 @@
-"""The learning web app: knowledge map, definition cards, progress.
+"""The learning web app: knowledge map, definition cards, progress, per course.
 
-    uv run sg-api                      # then http://localhost:8000/learn
+    uv run sg-app                      # then http://localhost:8000 (pick a course)
+
+Every page of a course is under /learn/<course>/ (courses/<course>/, see course.py).
 
 Server-rendered HTML (Jinja2 templates) with htmx: clicking a term in the map
 swaps only the card. Math is rendered in the browser by KaTeX, with the notes'
@@ -12,12 +14,12 @@ conversation (a LangGraph thread), so follow-ups ("why is it needed?") work.
 
 Data: the tree, prerequisites ("needs") and what a definition unlocks come from
 the term graph in Neo4j; chunk text (definition, comment box, examples) from
-Postgres; which definitions you know from a small SQLite file (data/progress.db).
+Postgres; which definitions you know from a small SQLite file per course
+(courses/<course>/data/progress.db).
 """
 
 import graphlib
 import json
-import os
 import re
 import sqlite3
 import uuid
@@ -32,10 +34,9 @@ from fastapi.templating import Jinja2Templates
 
 from langgraph.checkpoint.memory import InMemorySaver
 
-from . import agent, db, generate, graph, quiz
+from . import agent, course, db, generate, graph, quiz
 
 HERE = Path(__file__).parent
-PREAMBLE = Path("corpus/gr-notes/preamble.tex")
 templates = Jinja2Templates(directory=HERE / "templates")
 router = APIRouter()
 
@@ -51,9 +52,9 @@ def _braced(s: str, i: int) -> tuple[str, int]:
     raise ValueError("unbalanced braces")
 
 
-@cache
-def macros(path: Path = PREAMBLE) -> dict[str, str]:
-    """\\newcommand{\\name}[n]{body} from the preamble, as KaTeX macros (#1.. kept)."""
+def macros(path: Path) -> dict[str, str]:
+    """\\newcommand{\\name}[n]{body} and \\DeclareMathOperator{\\name}{text} from a LaTeX
+    file, as KaTeX macros (#1.. kept)."""
     if not path.exists():
         return {}
     tex, out = path.read_text(), {}
@@ -64,6 +65,16 @@ def macros(path: Path = PREAMBLE) -> dict[str, str]:
             continue
         if body.strip() and not re.search(r"@|\\(begin|gdef|par|label|hyperref|item|the|xappto|textbf)", body):
             out[m.group(1)] = body  # math macros only; layout/reference commands are skipped
+    for m in re.finditer(r"\\DeclareMathOperator\*?\{(\\[A-Za-z]+)\}\{([^{}]*)\}", tex):
+        out[m.group(1)] = "\\operatorname{" + m.group(2) + "}"
+    return out
+
+
+@cache
+def course_macros(name: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for f in course.get(name).macro_files:
+        out.update(macros(f))
     return out
 
 
@@ -97,8 +108,8 @@ def body(text: str) -> list[dict]:
 # definition needs another if one of its terms uses one of the other's terms.
 
 DEFINITIONS = """
-MATCH (c:Chunk) WHERE size(c.defines) > 0
-MATCH (t:Term {name: c.defines[0]})<-[:HAS]-(p)
+MATCH (c:Chunk {course: $course}) WHERE size(c.defines) > 0
+MATCH (t:Term {course: $course, name: c.defines[0]})<-[:HAS]-(p)
 OPTIONAL MATCH (ch:Chapter)-[:HAS*1..2]->(t)
 RETURN c.id AS id, c.order AS order, c.kind AS kind, c.defines AS terms,
        ch.name AS chapter, ch.order AS chapter_order,
@@ -140,10 +151,10 @@ def break_cycles(needs: dict[str, list[str]], order: dict[str, int]) -> set[tupl
 
 
 @cache
-def definitions() -> dict:
-    """All definitions, with needs/unlocks between them. Cached: the graph changes
-    only on sg-graph load (restart sg-api after one)."""
-    rows = [dict(r) for r in graph.shared_driver().execute_query(DEFINITIONS).records]
+def definitions(name: str) -> dict:
+    """A course's definitions, with needs/unlocks between them. Cached: the graph
+    changes only when the course is built (sg-app clears the cache then)."""
+    rows = [dict(r) for r in graph.shared_driver().execute_query(DEFINITIONS, {"course": name}).records]
     by_term = {t: r["id"] for r in rows for t in r["terms"]}
     defs = {r["id"]: r for r in rows}
     for r in rows:
@@ -186,12 +197,12 @@ def tree(defs: dict, status: dict[str, str]) -> list[dict]:
     return out
 
 
-def card(conn, d: dict, defs: dict, status: dict[str, str], term: str) -> dict:
-    text, labels, title = conn.execute("SELECT text, labels, title FROM chunks WHERE id = %s",
-                                       (d["id"],)).fetchone()
+def card(conn, name: str, d: dict, defs: dict, status: dict[str, str], term: str) -> dict:
+    text, labels, title = conn.execute("SELECT text, labels, title FROM chunks WHERE course = %s AND id = %s",
+                                       (name, d["id"])).fetchone()
     linked = conn.execute(
-        "SELECT id, kind, title, text FROM chunks WHERE refs && %s AND kind IN ('intuition', 'exm') "
-        "ORDER BY kind, id", (labels,)).fetchall()
+        "SELECT id, kind, title, text FROM chunks WHERE course = %s AND refs && %s "
+        "AND kind IN ('intuition', 'exm') ORDER BY kind, id", (name, labels)).fetchall()
     tag = lambda i: {"name": defs[i]["name"], "link": defs[i]["terms"][0], "status": status[i]}  # noqa: E731
     return {**d, "term": term, "status": status[d["id"]],
             "kind_title": title if title and title != "Aside" else d["kind"].capitalize(),
@@ -202,35 +213,33 @@ def card(conn, d: dict, defs: dict, status: dict[str, str], term: str) -> dict:
             "needs_tags": [tag(i) for i in d["needs"]], "unlocks_tags": [tag(i) for i in d["unlocks"]]}
 
 
-# --- progress: which definitions you know (data/progress.db, private) ---
-
-PROGRESS = Path(os.environ.get("SG_PROGRESS", "data/progress.db"))
+# --- progress: which definitions you know (courses/<course>/data/progress.db, private) ---
 
 
-def _progress():
-    PROGRESS.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(PROGRESS)
+def _progress(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
     con.execute("CREATE TABLE IF NOT EXISTS known (def_id TEXT PRIMARY KEY, at TEXT NOT NULL)")
     return con
 
 
-def known() -> set[str]:
-    with closing(_progress()) as con:
+def known(path: Path) -> set[str]:
+    with closing(_progress(path)) as con:
         return {r[0] for r in con.execute("SELECT def_id FROM known")}
 
 
-def set_known(def_id: str, value: bool) -> None:
-    with closing(_progress()) as con, con:
+def set_known(path: Path, def_id: str, value: bool) -> None:
+    with closing(_progress(path)) as con, con:
         if value:
             con.execute("INSERT OR IGNORE INTO known VALUES (?, datetime('now'))", (def_id,))
         else:
             con.execute("DELETE FROM known WHERE def_id = ?", (def_id,))
 
 
-def record_answer(attempt: str, def_id: str, q: int, verdict: str, n: int) -> list[str | None]:
+def record_answer(path: Path, attempt: str, def_id: str, q: int, verdict: str, n: int) -> list[str | None]:
     """Store one answer's verdict (correct / partly / wrong; the first per question
     counts) and return the attempt's verdicts so far, one per question (None = to do)."""
-    with closing(_progress()) as con, con:
+    with closing(_progress(path)) as con, con:
         con.execute("CREATE TABLE IF NOT EXISTS quiz_answers (attempt TEXT, def_id TEXT, q INTEGER,"
                     " verdict TEXT, at TEXT NOT NULL, PRIMARY KEY (attempt, q))")
         con.execute("INSERT OR IGNORE INTO quiz_answers VALUES (?, ?, ?, ?, datetime('now'))",
@@ -239,9 +248,10 @@ def record_answer(attempt: str, def_id: str, q: int, verdict: str, n: int) -> li
     return [rows.get(i) for i in range(n)]
 
 
-def add_flag(def_id: str, item: dict, answer: str, verdict: str, feedback: str, comment: str) -> None:
+def add_flag(path: Path, def_id: str, item: dict, answer: str, verdict: str, feedback: str,
+             comment: str) -> None:
     """A student marks a quiz question as bad; sg-quiz-review judges the flags later."""
-    with closing(_progress()) as con, con:
+    with closing(_progress(path)) as con, con:
         con.execute("CREATE TABLE IF NOT EXISTS flags (id INTEGER PRIMARY KEY, at TEXT NOT NULL, def_id TEXT,"
                     " item TEXT, answer TEXT, verdict TEXT, feedback TEXT, comment TEXT)")
         con.execute("INSERT INTO flags (at, def_id, item, answer, verdict, feedback, comment)"
@@ -249,8 +259,8 @@ def add_flag(def_id: str, item: dict, answer: str, verdict: str, feedback: str, 
                     (def_id, json.dumps(item, ensure_ascii=False), answer, verdict, feedback, comment))
 
 
-def flags() -> list[dict]:
-    with closing(_progress()) as con:
+def flags(path: Path) -> list[dict]:
+    with closing(_progress(path)) as con:
         con.row_factory = sqlite3.Row
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'flags'").fetchone():
             return []
@@ -258,6 +268,14 @@ def flags() -> list[dict]:
 
 
 # --- pages ---
+
+
+def _course(name: str) -> course.Course:
+    """The course for /learn/<name>/..., if it is built (404 otherwise)."""
+    c = course.Course(name, course.ROOT / name)
+    if not c.dir.is_dir() or c.status() != "ready":
+        raise HTTPException(404, f"course {name!r} is not built yet")
+    return c
 
 
 def _resolve(name: str | None, data: dict) -> tuple[dict, str]:
@@ -270,8 +288,10 @@ def _resolve(name: str | None, data: dict) -> tuple[dict, str]:
     return defs[by_term[name]], name
 
 
-def _page() -> dict:
-    return {"css_v": int((HERE / "static/learn.css").stat().st_mtime), "macros": json.dumps(macros())}
+def _page(c: course.Course) -> dict:
+    return {"css_v": int((HERE / "static/learn.css").stat().st_mtime),
+            "macros": json.dumps(course_macros(c.name)),
+            "base": f"/learn/{quote(c.name)}", "course_title": c.title}
 
 
 def _progress_bar(status: dict[str, str]) -> dict:
@@ -279,17 +299,39 @@ def _progress_bar(status: dict[str, str]) -> dict:
     return {"known": n, "total": len(status), "pct": round(100 * n / max(len(status), 1))}
 
 
+def _status(c: course.Course, defs: dict) -> dict[str, str]:
+    return statuses(defs, known(c.progress) & defs.keys())
+
+
+@router.get("/", response_class=HTMLResponse)
 @router.get("/learn", response_class=HTMLResponse)
-@router.get("/learn/term/{name}", response_class=HTMLResponse)
-def learn(request: Request, name: str | None = None) -> HTMLResponse:
-    data = definitions()
+def home(request: Request) -> HTMLResponse:
+    """The front page: every folder in courses/, built or not, with its progress."""
+    rows = []
+    for c in course.courses():
+        state = course.builds.get(c.name) or c.status()
+        row = {"name": c.name, "title": c.title, "state": state, "link": f"/learn/{quote(c.name)}"}
+        if state == "ready":
+            defs = definitions(c.name)["defs"]
+            row["progress"] = _progress_bar(_status(c, defs))
+        rows.append(row)
+    return templates.TemplateResponse(request, "home.html", {
+        "courses": rows, "root": str(course.ROOT), "building": any(r["state"] == "building" for r in rows),
+        "css_v": int((HERE / "static/learn.css").stat().st_mtime)})
+
+
+@router.get("/learn/{cname}", response_class=HTMLResponse)
+@router.get("/learn/{cname}/term/{name}", response_class=HTMLResponse)
+def learn(request: Request, cname: str, name: str | None = None) -> HTMLResponse:
+    c = _course(cname)
+    data = definitions(c.name)
     defs = data["defs"]
     d, term = _resolve(name, data)
-    status = statuses(defs, known() & defs.keys())
+    status = _status(c, defs)
     with db.connect() as conn:
-        c = card(conn, d, defs, status, term)
+        card_ = card(conn, c.name, d, defs, status, term)
     ready = sorted((x for x in defs.values() if status[x["id"]] == "ready"), key=lambda x: x["order"])
-    ctx = {"term": c, **_page(), "view": "learn", "tree": tree(defs, status),
+    ctx = {"term": card_, **_page(c), "view": "learn", "tree": tree(defs, status),
            "progress": _progress_bar(status),
            "next": [{"name": x["name"], "link": x["terms"][0], "chapter": x["chapter"]} for x in ready[:5]]}
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "card":
@@ -297,11 +339,12 @@ def learn(request: Request, name: str | None = None) -> HTMLResponse:
     return templates.TemplateResponse(request, "learn.html", ctx)
 
 
-@router.post("/learn/known/{name}")
-def mark(name: str, value: bool = Form(...)) -> RedirectResponse:
-    d, term = _resolve(name, definitions())
-    set_known(d["id"], value)
-    return RedirectResponse(f"/learn/term/{quote(term)}", status_code=303)
+@router.post("/learn/{cname}/known/{name}")
+def mark(cname: str, name: str, value: bool = Form(...)) -> RedirectResponse:
+    c = _course(cname)
+    d, term = _resolve(name, definitions(c.name))
+    set_known(c.progress, d["id"], value)
+    return RedirectResponse(f"/learn/{quote(c.name)}/term/{quote(term)}", status_code=303)
 
 
 # --- chat: questions about the open definition ---
@@ -314,20 +357,21 @@ def strip_citations(text: str, ids: list[str]) -> str:
     return re.sub(r"\s*\[([^\[\]]+)\]", lambda m: "" if m.group(1) in ids else m.group(0), text).strip()
 
 
-@router.post("/learn/ask/{name}", response_class=HTMLResponse)
-def ask(request: Request, name: str, question: str = Form(..., min_length=1),
+@router.post("/learn/{cname}/ask/{name}", response_class=HTMLResponse)
+def ask(request: Request, cname: str, name: str, question: str = Form(..., min_length=1),
         thread: str = Form(..., min_length=1)) -> HTMLResponse:
-    data = definitions()
+    c = _course(cname)
+    data = definitions(c.name)
     d, _ = _resolve(name, data)
     with db.connect() as conn:
-        s = agent.build(conn, checkpointer=_chats).invoke(
+        s = agent.build(conn, checkpointer=_chats, course=c.name).invoke(
             {"question": f"About {d['name'].lower()}: {question}", "pin": d["id"]},
             {"configurable": {"thread_id": thread}})
     text, ids, defs = s["answer"], s["chunk_ids"], data["defs"]
     cited = [{"id": i, "name": defs[i]["name"] if i in defs else None,
               "link": defs[i]["terms"][0] if i in defs else None} for i in generate.cited_ids(text, ids)]
     return templates.TemplateResponse(request, "_chat_turn.html", {
-        "question": question, "answer": strip_citations(text, ids),
+        "question": question, "answer": strip_citations(text, ids), **_page(c),
         "not_found": generate.is_refusal(text), "cited": cited})
 
 
@@ -338,76 +382,81 @@ EXAMPLES = 3  # worked examples from the notes given to the quiz model
 EXAMPLE_CHARS = 1500
 
 
-def _material(d: dict) -> str:
+def _material(name: str, d: dict) -> str:
     """What the quiz model writes and grades from: the definition, plus the notes' own
     intuition box and worked examples that refer to it (the same ones the card links)."""
     with db.connect() as conn:
-        text, labels = conn.execute("SELECT text, labels FROM chunks WHERE id = %s", (d["id"],)).fetchone()
-        linked = conn.execute("SELECT kind, text FROM chunks WHERE refs && %s AND kind IN ('intuition', 'exm') "
-                              "ORDER BY kind, id", (labels,)).fetchall()
+        text, labels = conn.execute("SELECT text, labels FROM chunks WHERE course = %s AND id = %s",
+                                    (name, d["id"])).fetchone()
+        linked = conn.execute("SELECT kind, text FROM chunks WHERE course = %s AND refs && %s "
+                              "AND kind IN ('intuition', 'exm') ORDER BY kind, id", (name, labels)).fetchall()
     parts = [f"DEFINITION\n{text}"]
     parts += [f"INTUITION (from the notes)\n{t}" for k, t in linked if k == "intuition"][:1]
     parts += [f"EXAMPLE (from the notes)\n{t[:EXAMPLE_CHARS]}" for k, t in linked if k == "exm"][:EXAMPLES]
     return "\n\n".join(parts)
 
 
-@router.get("/learn/quiz/{name}", response_class=HTMLResponse)
-def quiz_page(request: Request, name: str) -> HTMLResponse:
+@router.get("/learn/{cname}/quiz/{name}", response_class=HTMLResponse)
+def quiz_page(request: Request, cname: str, name: str) -> HTMLResponse:
     """The page; the questions load after it (hx-trigger=load), since writing them
     takes the model a while."""
-    data = definitions()
+    c = _course(cname)
+    data = definitions(c.name)
     defs = data["defs"]
     d, term = _resolve(name, data)
-    status = statuses(defs, known() & defs.keys())
+    status = _status(c, defs)
     with db.connect() as conn:
-        c = card(conn, d, defs, status, term)
+        card_ = card(conn, c.name, d, defs, status, term)
     return templates.TemplateResponse(request, "quiz.html", {
-        "term": c, **_page(), "view": "quiz", "progress": _progress_bar(status),
+        "term": card_, **_page(c), "view": "quiz", "progress": _progress_bar(status),
         "n": quiz.QUESTIONS, "pass": quiz.PASS})
 
 
-@router.get("/learn/quiz/{name}/questions", response_class=HTMLResponse)
-def quiz_questions(request: Request, name: str, new: bool = False) -> HTMLResponse:
+@router.get("/learn/{cname}/quiz/{name}/questions", response_class=HTMLResponse)
+def quiz_questions(request: Request, cname: str, name: str, new: bool = False) -> HTMLResponse:
     """The newest question set (new=true writes another); each load is a new attempt."""
-    d, term = _resolve(name, definitions())
-    n, qs = quiz.questions(d["id"], _material(d), new=new)
+    c = _course(cname)
+    d, term = _resolve(name, definitions(c.name))
+    n, qs = quiz.questions(d["id"], _material(c.name, d), new=new, path=c.quiz)
     return templates.TemplateResponse(request, "_quiz_questions.html", {
-        "questions": qs, "set": n, "attempt": str(uuid.uuid4()), "term": {"term": term},
+        "questions": qs, "set": n, "attempt": str(uuid.uuid4()), "term": {"term": term}, **_page(c),
         "n": len(qs), "pass": quiz.PASS, "results": [None] * len(qs)})
 
 
-@router.post("/learn/quiz/{name}/answer", response_class=HTMLResponse)
-def quiz_answer(request: Request, name: str, attempt: str = Form(...), set: int = Form(...),
+@router.post("/learn/{cname}/quiz/{name}/answer", response_class=HTMLResponse)
+def quiz_answer(request: Request, cname: str, name: str, attempt: str = Form(...), set: int = Form(...),
                 q: int = Form(...), choice: int | None = Form(None), text: str = Form("")) -> HTMLResponse:
-    d, term = _resolve(name, definitions())
+    c = _course(cname)
+    d, term = _resolve(name, definitions(c.name))
     try:
-        qs = quiz.get_set(d["id"], set)
+        qs = quiz.get_set(d["id"], set, c.quiz)
         item = qs[q]
     except (FileNotFoundError, KeyError, IndexError):
         raise HTTPException(422, "no such question")
     if item["type"] == "choice":
         graded = {"verdict": "correct" if choice == item["answer"] else "wrong", "feedback": item["explain"]}
     else:
-        graded = quiz.grade(_material(d), item, text)
-    results = record_answer(attempt, d["id"], q, graded["verdict"], len(qs))
+        graded = quiz.grade(_material(c.name, d), item, text)
+    results = record_answer(c.progress, attempt, d["id"], q, graded["verdict"], len(qs))
     passed = results.count("correct") >= quiz.PASS
     if passed:
-        set_known(d["id"], True)
+        set_known(c.progress, d["id"], True)
     return templates.TemplateResponse(request, "_quiz_answered.html", {
         "i": q, "item": item, "choice": choice, "text": text, **graded, "results": results,
         "passed": passed, "done": None not in results, "n": len(qs), "pass": quiz.PASS,
-        "term": {"term": term}})
+        "term": {"term": term}, **_page(c)})
 
 
-@router.post("/learn/quiz/{name}/flag", response_class=HTMLResponse)
-def quiz_flag(name: str, set: int = Form(...), q: int = Form(...), answer: str = Form(""),
+@router.post("/learn/{cname}/quiz/{name}/flag", response_class=HTMLResponse)
+def quiz_flag(cname: str, name: str, set: int = Form(...), q: int = Form(...), answer: str = Form(""),
               verdict: str = Form(""), feedback: str = Form(""), comment: str = Form("")) -> HTMLResponse:
-    d, _ = _resolve(name, definitions())
+    c = _course(cname)
+    d, _ = _resolve(name, definitions(c.name))
     try:
-        item = quiz.get_set(d["id"], set)[q]
+        item = quiz.get_set(d["id"], set, c.quiz)[q]
     except (FileNotFoundError, KeyError, IndexError):
         raise HTTPException(422, "no such question")
-    add_flag(d["id"], item, answer, verdict, feedback, comment.strip())
+    add_flag(c.progress, d["id"], item, answer, verdict, feedback, comment.strip())
     return HTMLResponse('<div class="flagged">Flagged. Thanks: it will be checked by a stronger model.</div>')
 
 
@@ -428,13 +477,14 @@ def graph_data(defs: dict, status: dict[str, str]) -> dict:
             + [{"from": n, "to": i, "loop": True} for i, d in defs.items() for n in d.get("loop_needs", [])]}
 
 
-@router.get("/learn/graph", response_class=HTMLResponse)
-def graph_page(request: Request, term: str | None = None) -> HTMLResponse:
-    data = definitions()
+@router.get("/learn/{cname}/graph", response_class=HTMLResponse)
+def graph_page(request: Request, cname: str, term: str | None = None) -> HTMLResponse:
+    c = _course(cname)
+    data = definitions(c.name)
     defs = data["defs"]
     d, t = _resolve(term, data)
-    status = statuses(defs, known() & defs.keys())
+    status = _status(c, defs)
     return templates.TemplateResponse(request, "graph.html", {
-        "term": {"term": t, "id": d["id"], "name": d["name"]}, **_page(), "view": "graph",
+        "term": {"term": t, "id": d["id"], "name": d["name"]}, **_page(c), "view": "graph",
         "progress": _progress_bar(status), "graph": json.dumps(graph_data(defs, status)),
         "tree": tree(defs, status)})

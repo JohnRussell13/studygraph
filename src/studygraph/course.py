@@ -13,6 +13,11 @@ why/how questions, kept out of the term graph). Building it:
 Each course keeps its own files in courses/<name>/: src/ (the unzipped LaTeX) and
 data/ (chunks, LLM summary cache, and the learning app's progress and quizzes).
 Postgres and Neo4j are shared; every row and node is tagged with the course name.
+
+An optional courses/<name>/course.toml names the course and its subject:
+
+    title = "Galois theory"
+    subject = "Galois theory and the solvability of polynomial equations"
 """
 
 import argparse
@@ -21,6 +26,7 @@ import json
 import os
 import shutil
 import time
+import tomllib
 import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -56,6 +62,23 @@ class Course:
     def preamble(self) -> Path:
         return self.root / "preamble.tex"
 
+    @property
+    def macro_files(self) -> list[Path]:
+        """LaTeX files whose \\newcommand math macros the app gives KaTeX."""
+        return [p for p in (self.preamble, self.root / "macros.tex") if p.exists()]
+
+    @property
+    def info(self) -> dict:
+        """title and subject from course.toml; both default to the folder name."""
+        toml = self.dir / "course.toml"
+        info = tomllib.loads(toml.read_text()) if toml.exists() else {}
+        title = info.get("title") or self.name.replace("-", " ").replace("_", " ").capitalize()
+        return {**info, "title": title, "subject": info.get("subject") or title}
+
+    @property
+    def title(self) -> str:
+        return self.info["title"]
+
     def status(self) -> str:
         """ready, new (never built), changed (zip differs from the last build) or no zip."""
         if self.zip is None:
@@ -78,6 +101,25 @@ def in_database(name: str) -> bool:
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+# The app builds courses in a background thread: name -> "building" or "failed: <error>".
+builds: dict[str, str] = {}
+
+
+def build_all(model: str, on_built=None) -> None:
+    """Build every new or changed course, one after another (sg-app runs this at start)."""
+    for c in courses():
+        if c.status() in ("new", "changed"):
+            builds[c.name] = "building"
+            try:
+                build(c, model)
+                builds.pop(c.name)
+                if on_built:
+                    on_built(c)
+            except BaseException as e:  # SystemExit from build() included: keep the app up
+                builds[c.name] = f"failed: {e}"
+                print(f"{c.name}: build failed: {e}", flush=True)
 
 
 def courses(root: Path = ROOT) -> list[Course]:

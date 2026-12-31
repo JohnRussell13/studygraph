@@ -1,7 +1,7 @@
 <div class="msg me">{{ question }}</div>
 <div class="msg bot{% if not_found %} muted{% endif %}">{{ answer }}
   {% if cited %}<div class="cites">{% for c in cited %}
-    {% if c.link %}<a class="mono" href="/learn/term/{{ c.link | urlencode }}" hx-get="/learn/term/{{ c.link | urlencode }}" hx-target="#card" hx-push-url="true" title="{{ c.id }}">{{ c.name }}</a>
+    {% if c.link %}<a class="mono" href="{{ base }}/term/{{ c.link | urlencode }}" hx-get="{{ base }}/term/{{ c.link | urlencode }}" hx-target="#card" hx-push-url="true" title="{{ c.id }}">{{ c.name }}</a>
     {% else %}<span class="mono">{{ c.id }}</span>{% endif %}
   {% endfor %}</div>{% endif %}
 </div>

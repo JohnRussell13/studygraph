@@ -16,7 +16,7 @@
   </div>
   <details class="flag">
     <summary>Flag this question</summary>
-    <form hx-post="/learn/quiz/{{ term.term | urlencode }}/flag" hx-target="closest details" hx-swap="outerHTML">
+    <form hx-post="{{ base }}/quiz/{{ term.term | urlencode }}/flag" hx-target="closest details" hx-swap="outerHTML">
       <input type="hidden" name="q" value="{{ i }}">
       <input type="hidden" name="answer" value="{% if item.type == 'choice' %}{{ item.options[choice] if choice is not none else '' }}{% else %}{{ text }}{% endif %}">
       <input type="hidden" name="verdict" value="{{ verdict }}">
@@ -27,4 +27,4 @@
   </details>
 </div>
 <div id="score" hx-swap-oob="true">{% include "_quiz_score.html" %}</div>
-{% if done and not passed %}<div id="retry" hx-swap-oob="true" class="none">Fewer than {{ pass }} correct. <a href="/learn/quiz/{{ term.term | urlencode }}">Try again</a> or get new questions.</div>{% endif %}
+{% if done and not passed %}<div id="retry" hx-swap-oob="true" class="none">Fewer than {{ pass }} correct. <a href="{{ base }}/quiz/{{ term.term | urlencode }}">Try again</a> or get new questions.</div>{% endif %}

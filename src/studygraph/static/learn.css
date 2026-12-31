@@ -8,7 +8,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 24px;
          background: #fff; border-bottom: 1px solid var(--line); }
-.brand { font-weight: 600; font-size: 20px; }
+.brand { font-weight: 600; font-size: 20px; color: inherit; text-decoration: none; }
 nav { display: flex; gap: 4px; }
 nav a { padding: 8px 14px; border-radius: 8px; color: #3F4450; text-decoration: none; font-size: 14px; font-weight: 500; }
 nav a.on { background: var(--ink); color: #fff; }
@@ -163,3 +163,11 @@ main { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 24px; align-item
 .flag form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; align-items: flex-start; }
 .flag textarea { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #DADAD4; border-radius: 8px; }
 .flagged { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+/* front page: one card per course */
+main.home { flex-direction: column; align-items: stretch; max-width: 720px; margin: 0 auto; }
+.home h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; }
+.course { padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
+.course .title { font-size: 18px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.course a.title:hover { color: var(--accent); }
+.course .state { margin: 0; color: var(--muted); font-size: 14px; }
