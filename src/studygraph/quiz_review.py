@@ -1,4 +1,4 @@
-"""grr-quiz-review: judge flagged quiz questions offline, as a Phoenix experiment.
+"""sg-quiz-review: judge flagged quiz questions offline, as a Phoenix experiment.
 
 In the learning app a student can flag a quiz question ("Flag this question", with
 a comment). This script uploads the flags (data/progress.db) to Phoenix as a dataset,
@@ -6,8 +6,8 @@ one version per set of flags, and runs a judge over them: a (preferably stronger
 model reads the notes' material, the question, the model answer, the student's
 answer, the grade and the comment, and decides who was right.
 
-    uv run --group tracing grr-quiz-review                  # judge with GRR_JUDGE_MODEL
-    uv run --group tracing grr-quiz-review --model qwen2.5:7b
+    uv run --group tracing sg-quiz-review                  # judge with SG_JUDGE_MODEL
+    uv run --group tracing sg-quiz-review --model qwen2.5:7b
 
 Evaluators (Phoenix compares runs, e.g. one judge model against another):
     flag_confirmed   1 if the judge finds a real problem (not "none")
@@ -26,7 +26,7 @@ import os
 
 from . import generate, learn, quiz, tracing
 
-JUDGE_MODEL = os.environ.get("GRR_JUDGE_MODEL", generate.MODEL)
+JUDGE_MODEL = os.environ.get("SG_JUDGE_MODEL", generate.MODEL)
 PROBLEMS = ["none", "bad question", "wrong model answer", "unfair grade"]
 
 JUDGE = """You review a flagged quiz question from a learning app built on lecture notes on
@@ -102,7 +102,7 @@ def dataset_name(rows: list[dict]) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Judge flagged quiz questions (Phoenix experiment).")
-    ap.add_argument("--model", default=JUDGE_MODEL, help="judge model (default: GRR_JUDGE_MODEL)")
+    ap.add_argument("--model", default=JUDGE_MODEL, help="judge model (default: SG_JUDGE_MODEL)")
     ap.add_argument("--dry-run", action="store_true", help="one flag, nothing saved")
     args = ap.parse_args()
 

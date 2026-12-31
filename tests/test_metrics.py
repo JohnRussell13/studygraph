@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from gen_rel_rag import metrics as m
+from studygraph import metrics as m
 
 R = ["a", "g1", "b", "g2", "c"]  # gold at ranks 2 and 4
 G = {"g1", "g2", "g3"}

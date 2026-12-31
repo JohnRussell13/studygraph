@@ -1,6 +1,6 @@
 """Generation: retrieved chunks + question -> answer with citations.
 
-grr-ask "question" retrieves (hybrid by default), then asks a local Ollama
+sg-ask "question" retrieves (hybrid by default), then asks a local Ollama
 model to answer from those chunks only, citing chunk ids in [brackets], or
 to say "Not in the notes." when the chunks don't contain the answer.
 """
@@ -15,7 +15,7 @@ import ollama
 
 from . import db, search, tracing
 
-MODEL = os.environ.get("GRR_CHAT_MODEL", "qwen2.5:3b")
+MODEL = os.environ.get("SG_CHAT_MODEL", "qwen2.5:3b")
 NOT_FOUND = "Not in the notes."
 
 SYSTEM = f"""You answer questions about a set of lecture notes on general relativity.
@@ -45,14 +45,14 @@ def fetch(conn, ids: list[str], course: str = db.COURSE) -> list[dict]:
     return [by_id[i] for i in ids]  # keep retrieval order
 
 
-# Running token totals across llm() calls; grr-exp resets it per question.
+# Running token totals across llm() calls; sg-exp resets it per question.
 USAGE = {"calls": 0, "prompt_tokens": 0, "output_tokens": 0}
 
 
 try:  # tracing is optional (uv --group tracing); without a provider spans are no-ops
     from opentelemetry import trace as _otel
 
-    _tracer = _otel.get_tracer("gen_rel_rag")
+    _tracer = _otel.get_tracer("studygraph")
 except ImportError:
     _tracer = None
 
@@ -134,7 +134,7 @@ def answer_global(question: str, model: str = MODEL, course: str = db.COURSE) ->
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Ask the GR notes a question.")
+    ap = argparse.ArgumentParser(description="Ask the notes a question.")
     ap.add_argument("question")
     ap.add_argument("-k", "--top-k", type=int, default=5)
     ap.add_argument("-m", "--mode", choices=search.MODES, default="hybrid")
@@ -149,7 +149,7 @@ def main() -> None:
     tracing.setup()
     # Root span for the whole ask, so Phoenix shows question, sources and answer
     # together, with the LLM span from llm() nested under it.
-    root = _tracer.start_as_current_span("grr-ask") if _tracer else contextlib.nullcontext()
+    root = _tracer.start_as_current_span("sg-ask") if _tracer else contextlib.nullcontext()
     with db.connect() as conn, root as span:
         r = (answer_global(args.question, args.model, args.course) if args.scope_global else
              answer(conn, args.question, args.top_k, args.model, args.course,
@@ -158,7 +158,7 @@ def main() -> None:
             span.set_attribute("openinference.span.kind", "CHAIN")
             span.set_attribute("input.value", args.question)
             span.set_attribute("output.value", r["answer"])
-            span.set_attribute("grr.retrieved", r["retrieved"])  # our own key: chunk ids
+            span.set_attribute("sg.retrieved", r["retrieved"])  # our own key: chunk ids
     print(r["answer"], "\n")
     print("retrieved:", *r["retrieved"], sep="\n  ")
     print(f"\n{r['model']}: retrieve {r['retrieve_s']}s, generate {r['generate_s']}s")

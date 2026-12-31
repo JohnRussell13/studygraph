@@ -1,4 +1,4 @@
-from gen_rel_rag.graph import graph_rows
+from studygraph.graph import graph_rows
 
 
 def test_graph_rows_derive_term_edges_from_defining_chunks():
@@ -15,7 +15,7 @@ def test_graph_rows_derive_term_edges_from_defining_chunks():
 
 
 def test_chunk_names_are_readable():
-    from gen_rel_rag.graph import chunk_names
+    from studygraph.graph import chunk_names
     base = {"chapter": "Topology", "section": "", "labels": [], "refs": [], "uses": [], "title": ""}
     chunks = [
         {**base, "id": "d", "kind": "definition", "labels": ["def:topology"], "defines": ["topology", "open set"]},
@@ -28,7 +28,7 @@ def test_chunk_names_are_readable():
 
 
 def test_structure_puts_terms_under_their_section_or_chapter():
-    from gen_rel_rag.graph import structure
+    from studygraph.graph import structure
     chunks = [
         {"file": "notes/ch01.tex", "chapter": "Topology", "section": "", "defines": ["set"]},
         {"file": "notes/ch01.tex", "chapter": "Topology", "section": "Spaces", "defines": ["open set"]},
@@ -41,7 +41,7 @@ def test_structure_puts_terms_under_their_section_or_chapter():
 
 
 def test_llm_cache_reuses_text_until_the_source_changes():
-    from gen_rel_rag.graph import _cached
+    from studygraph.graph import _cached
     cache, calls = {}, []
     make = lambda: calls.append(1) or f"title {len(calls)}"  # noqa: E731
     assert _cached(cache, "c1", "text A", make) == "title 1"

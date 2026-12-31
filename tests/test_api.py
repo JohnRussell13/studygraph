@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from gen_rel_rag import api, db, generate
+from studygraph import api, db, generate
 
 
 class FakeConn:

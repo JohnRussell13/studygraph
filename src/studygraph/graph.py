@@ -1,8 +1,8 @@
-"""grr-graph: the term graph of the notes in Neo4j.
+"""sg-graph: the term graph of the notes in Neo4j.
 
     docker compose up -d graph          # Neo4j Browser at http://localhost:7474
-    uv run grr-graph load               # data/chunks.jsonl -> Neo4j (full rebuild)
-    uv run grr-graph summarize          # LLM: chunk names, section and chapter summaries
+    uv run sg-graph load               # data/chunks.jsonl -> Neo4j (full rebuild)
+    uv run sg-graph summarize          # LLM: chunk names, section and chapter summaries
 
 Every node carries `course` (one graph per course, side by side in one database);
 load rebuilds only its course. The history chunks are not part of the graph.
@@ -25,7 +25,7 @@ Topic hierarchy, drilled into with HAS (topic -> subtopic -> term):
 In retrieval (search mode "graph"): expand() adds the definitions of the terms
 the top chunks use; summaries() gives the chapter summaries for --global answers.
 
-LLM text (grr-graph summarize, cached in data/graph_llm.json by content hash, so
+LLM text (sg-graph summarize, cached in data/graph_llm.json by content hash, so
 only new or changed items cost a call; load re-applies the cache):
 
     Chunk.name        a short title for items the author left untitled (comments,
@@ -38,7 +38,7 @@ Leiden communities (GraphRAG-style) were tried and dropped: on these notes they
 mostly rediscovered the chapters, and their lower levels had no meaningful topic.
 
 Terms come from the notes' own markup, \\defterm (definition) and \\useterm
-(use), parsed by grr-chunk. Chunk text and vectors stay in Postgres; the chunk
+(use), parsed by sg-chunk. Chunk text and vectors stay in Postgres; the chunk
 id links the two databases. `name` is what Neo4j Browser shows on a node:
 the term itself, or a readable chunk name (chunk_names).
 """
@@ -52,9 +52,9 @@ from pathlib import Path
 
 from .db import COURSE
 
-URI = os.environ.get("GRR_NEO4J_URI", "bolt://localhost:7687")
-CACHE = Path("data/graph_llm.json")  # LLM text; grr-course keeps one per course
-AUTH = ("neo4j", os.environ.get("GRR_NEO4J_PASSWORD", "grr-graph"))  # compose.yaml, local only
+URI = os.environ.get("SG_NEO4J_URI", "bolt://localhost:7687")
+CACHE = Path("data/graph_llm.json")  # LLM text; sg-course keeps one per course
+AUTH = ("neo4j", os.environ.get("SG_NEO4J_PASSWORD", "sg-graph"))  # compose.yaml, local only
 
 
 def driver():
@@ -329,7 +329,7 @@ def main() -> None:
     p = sub.add_parser("summarize", help="LLM chunk names + section/chapter summaries (cached)")
     p.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
     p.add_argument("--course", default=COURSE)
-    p.add_argument("--model", default=os.environ.get("GRR_CHAT_MODEL", "qwen2.5:3b"))
+    p.add_argument("--model", default=os.environ.get("SG_CHAT_MODEL", "qwen2.5:3b"))
     args = ap.parse_args()
     if args.cmd == "load":
         load(args.chunks, args.course)

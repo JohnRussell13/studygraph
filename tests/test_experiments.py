@@ -1,6 +1,6 @@
 import json
 
-from gen_rel_rag import experiments
+from studygraph import experiments
 
 
 def test_examples_keep_gold_as_list_and_split_by_scope(tmp_path):
@@ -60,7 +60,7 @@ def test_answer_evaluators_skip_where_they_do_not_apply():
 
 def test_splits_and_gold_free_questions(tmp_path):
     import json
-    from gen_rel_rag import experiments as ex
+    from studygraph import experiments as ex
     rows = [{"n": 1, "question": "q", "answer": "a", "gold": ["x"], "in_scope": True, "type": "prereq"},
             {"n": 2, "question": "q", "answer": "a", "gold": [], "in_scope": True, "type": "global"},
             {"n": 3, "question": "q", "answer": "", "gold": [], "in_scope": False, "type": "out-of-scope"}]

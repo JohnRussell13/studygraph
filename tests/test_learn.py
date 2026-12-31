@@ -1,4 +1,4 @@
-from gen_rel_rag import learn
+from studygraph import learn
 
 
 def test_body_splits_paragraphs_and_bullets_and_drops_the_kind_line():

@@ -20,7 +20,7 @@ The grader only decides whether to retry. It never refuses on its own: a small
 model grades too strictly (false negatives), while the generator still sees the
 chunks and can refuse by itself.
 
-grr-chat runs it as a multi-turn chat. Each chat is a LangGraph "thread":
+sg-chat runs it as a multi-turn chat. Each chat is a LangGraph "thread":
 a checkpointer stores the state between turns, so history carries over.
 """
 
@@ -151,7 +151,7 @@ def build(conn, model: str = generate.MODEL, top_k: int = 5, checkpointer=None,
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Chat with the GR notes (empty line or Ctrl-D quits).")
+    ap = argparse.ArgumentParser(description="Chat with the notes (empty line or Ctrl-D quits).")
     ap.add_argument("--model", default=generate.MODEL)
     ap.add_argument("-k", "--top-k", type=int, default=5)
     ap.add_argument("--course", default=db.COURSE)

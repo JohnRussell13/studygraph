@@ -1,4 +1,4 @@
-from gen_rel_rag.search import rrf
+from studygraph.search import rrf
 
 
 def test_rrf_rewards_agreement():
@@ -13,7 +13,7 @@ def test_rrf_single_list_keeps_order():
 
 
 def test_cited_ids_keeps_only_given_sources_in_order():
-    from gen_rel_rag.generate import cited_ids
+    from studygraph.generate import cited_ids
 
     answer = "A chart [b]. Also [a] and [b] again, plus [made-up] and $[X,Y]$."
     assert cited_ids(answer, ["a", "b"]) == ["b", "a"]
@@ -22,7 +22,7 @@ def test_cited_ids_keeps_only_given_sources_in_order():
 
 
 def test_rerank_sorts_by_cross_encoder_score(monkeypatch):
-    from gen_rel_rag import rerank
+    from studygraph import rerank
 
     class FakeEncoder:
         def rerank(self, question, docs):  # score = length of the passage
@@ -35,7 +35,7 @@ def test_rerank_sorts_by_cross_encoder_score(monkeypatch):
 
 
 def test_graph_mode_inserts_definitions_after_the_top_k(monkeypatch):
-    from gen_rel_rag import graph, search
+    from studygraph import graph, search
     monkeypatch.setattr(search, "hybrid", lambda *a, **k: ["a", "b", "c", "d"])
     monkeypatch.setattr(graph, "expand", lambda ids, extra, course: ["d", "x"])
     assert search.expanded(None, "q", top_k=2) == ["a", "b", "d", "x", "c"]

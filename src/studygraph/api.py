@@ -1,6 +1,6 @@
-"""grr-api: the RAG agent over HTTP (FastAPI).
+"""sg-api: the RAG agent over HTTP (FastAPI).
 
-    uv run grr-api                      # http://localhost:8000/docs (interactive)
+    uv run sg-api                      # http://localhost:8000/docs (interactive)
     curl -s localhost:8000/ask -H 'content-type: application/json' \\
          -d '{"question": "What is a Killing vector field?"}'
 
@@ -34,11 +34,11 @@ from . import agent, db, generate, learn, search, tracing
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    tracing.setup()  # with GRR_TRACE=1, every request becomes a trace in Phoenix
+    tracing.setup()  # with SG_TRACE=1, every request becomes a trace in Phoenix
     yield
 
 
-app = FastAPI(lifespan=lifespan, title="gen-rel-rag",
+app = FastAPI(lifespan=lifespan, title="studygraph",
               description="Questions about LaTeX notes on general relativity, "
                           "answered from the notes with citations.")
 _threads = InMemorySaver()  # conversation state per thread_id, for the agent

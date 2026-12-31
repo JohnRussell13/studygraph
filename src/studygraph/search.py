@@ -1,6 +1,6 @@
 """Hybrid retrieval: dense (pgvector) + sparse (Postgres full-text), fused with RRF.
 
-grr-search "question" prints the top chunks.
+sg-search "question" prints the top chunks.
 """
 
 import argparse
@@ -108,7 +108,7 @@ def search(conn, question: str, top_k: int = 5, mode: str = "hybrid",
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Search the GR notes.")
+    ap = argparse.ArgumentParser(description="Search the notes.")
     ap.add_argument("question")
     ap.add_argument("-k", "--top-k", type=int, default=5)
     ap.add_argument("-m", "--mode", choices=MODES, default="hybrid")

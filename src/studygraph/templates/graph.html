@@ -57,10 +57,10 @@
            physics: {solver: "forceAtlas2Based", forceAtlas2Based: {gravitationalConstant: -60, springLength: 90},
                      stabilization: {iterations: 400}}},
   };
-  let mode = localStorage.getItem("grr-graph-layout") || "dag";
+  let mode = localStorage.getItem("sg-graph-layout") || "dag";
   document.querySelector(`input[name=layout][value=${mode}]`).checked = true;
   document.querySelectorAll("input[name=layout]").forEach((r) => r.addEventListener("change", () => {
-    mode = r.value; localStorage.setItem("grr-graph-layout", mode); draw();
+    mode = r.value; localStorage.setItem("sg-graph-layout", mode); draw();
   }));
 
   // column = length of the longest chain of shown prerequisites. Arrows that closed a

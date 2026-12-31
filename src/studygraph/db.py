@@ -10,10 +10,10 @@ import os
 import psycopg
 from pgvector.psycopg import register_vector
 
-DSN = os.environ.get("GRR_DSN", "postgresql://grr:grr@localhost:5432/grr")
+DSN = os.environ.get("SG_DSN", "postgresql://sg:sg@localhost:5432/sg")
 DIM = 768  # nomic-embed-text output size
 # Each course (a folder under courses/) has its own rows, tagged with its name.
-COURSE = os.environ.get("GRR_COURSE", "gen-rel")
+COURSE = os.environ.get("SG_COURSE", "gen-rel")
 
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;

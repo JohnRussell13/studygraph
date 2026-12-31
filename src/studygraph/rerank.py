@@ -7,15 +7,15 @@ search's top candidates:
 
     hybrid top 20  ->  score 20 pairs  ->  sort by score  ->  top k
 
-Model files are cached in GRR_MODEL_CACHE (default ~/.cache/fastembed); the
+Model files are cached in SG_MODEL_CACHE (default ~/.cache/fastembed); the
 first use downloads them (~1 GB) from Hugging Face.
 """
 
 import os
 from pathlib import Path
 
-MODEL = os.environ.get("GRR_RERANK_MODEL", "BAAI/bge-reranker-base")
-CACHE = os.environ.get("GRR_MODEL_CACHE", str(Path.home() / ".cache" / "fastembed"))
+MODEL = os.environ.get("SG_RERANK_MODEL", "BAAI/bge-reranker-base")
+CACHE = os.environ.get("SG_MODEL_CACHE", str(Path.home() / ".cache" / "fastembed"))
 
 _encoder = None
 

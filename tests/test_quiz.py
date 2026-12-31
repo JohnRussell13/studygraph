@@ -1,4 +1,4 @@
-from gen_rel_rag import quiz
+from studygraph import quiz
 
 
 def q(options, answer=0, question="Q?"):
