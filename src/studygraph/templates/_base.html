@@ -27,7 +27,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="/">{{ course_title }}</a>
+  <a class="brand" href="/">StudyGraph</a>
   <nav aria-label="Views">
     <a href="{{ base }}/term/{{ term.term | urlencode }}" {% if view == "learn" %}class="on"{% endif %}>Learn</a>
     <a href="{{ base }}/quiz/{{ term.term | urlencode }}" {% if view == "quiz" %}class="on"{% endif %}>Quiz</a>
