@@ -7,7 +7,7 @@
       <div class="crumb">Quiz · {% if term.num %}Chapter {{ term.num }} {% endif %}{{ term.chapter }}</div>
       <h1>{{ term.name }}</h1>
     </div>
-    <div id="questions" hx-get="/learn/quiz/{{ term.term | urlencode }}/questions" hx-trigger="load">
+    <div id="questions" hx-get="{{ base }}/quiz/{{ term.term | urlencode }}/questions" hx-trigger="load">
       <p class="none">Writing questions from the definition… (the local model takes about half a minute)</p>
     </div>
     <div id="retry"></div>
@@ -16,13 +16,13 @@
     <div class="label">This definition</div>
     <div id="score">{% include "_quiz_score.html" %}</div>
     <p>{{ pass }} correct answers mark it <b>known</b>.{% if term.unlocks_tags %} It then helps unlock:{% endif %}</p>
-    {% if term.unlocks_tags %}<div class="tags">{% for t in term.unlocks_tags %}<a class="tag unlock" href="/learn/term/{{ t.link | urlencode }}"><span class="dot {{ t.status }}"></span>{{ t.name }}</a>{% endfor %}</div>{% endif %}
+    {% if term.unlocks_tags %}<div class="tags">{% for t in term.unlocks_tags %}<a class="tag unlock" href="{{ base }}/term/{{ t.link | urlencode }}"><span class="dot {{ t.status }}"></span>{{ t.name }}</a>{% endfor %}</div>{% endif %}
     <div class="side-actions">
-      <button type="button" class="secondary" hx-get="/learn/quiz/{{ term.term | urlencode }}/questions?new=true"
+      <button type="button" class="secondary" hx-get="{{ base }}/quiz/{{ term.term | urlencode }}/questions?new=true"
               hx-target="#questions" hx-indicator="#writing" hx-disabled-elt="this">New questions</button>
       <span id="writing" class="wait">Writing new questions…</span>
     </div>
-    <a href="/learn/term/{{ term.term | urlencode }}">Back to the definition</a>
+    <a href="{{ base }}/term/{{ term.term | urlencode }}">Back to the definition</a>
   </aside>
 </main>
 {% endblock %}

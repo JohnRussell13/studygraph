@@ -16,7 +16,7 @@
 {% macro tags(ts, kind, empty) %}
   <div class="tags">
     {% for t in ts %}
-    <a class="tag {{ kind }}" href="/learn/term/{{ t.link | urlencode }}" hx-get="/learn/term/{{ t.link | urlencode }}" hx-target="#card" hx-push-url="true"><span class="dot {{ t.status }}"></span>{{ t.name }}</a>
+    <a class="tag {{ kind }}" href="{{ base }}/term/{{ t.link | urlencode }}" hx-get="{{ base }}/term/{{ t.link | urlencode }}" hx-target="#card" hx-push-url="true"><span class="dot {{ t.status }}"></span>{{ t.name }}</a>
     {% else %}<span class="none">{{ empty }}</span>{% endfor %}
   </div>
 {% endmacro %}
@@ -46,14 +46,14 @@
 </div>
 {% endif %}
 
-<form class="actions" method="post" action="/learn/known/{{ term.term | urlencode }}">
+<form class="actions" method="post" action="{{ base }}/known/{{ term.term | urlencode }}">
   {% if term.status == "known" %}
   <input type="hidden" name="value" value="false">
   <span class="state">You know this.</span>
   <button type="submit" class="secondary">Mark as not known</button>
   {% else %}
   <input type="hidden" name="value" value="true">
-  <a class="button primary" href="/learn/quiz/{{ term.term | urlencode }}">Quiz me</a>
+  <a class="button primary" href="{{ base }}/quiz/{{ term.term | urlencode }}">Quiz me</a>
   <button type="submit" class="secondary">I know this</button>
   {% if term.status == "locked" %}<span class="state">Locked: learn what it needs first.</span>{% endif %}
   {% endif %}

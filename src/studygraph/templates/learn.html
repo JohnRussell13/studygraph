@@ -10,8 +10,8 @@
     chatThread = crypto.randomUUID();
     document.getElementById("about").textContent = "About: " + h1.textContent;
     const t = encodeURIComponent(h1.dataset.term);  // header links follow the open card
-    document.querySelector('nav a[href^="/learn/quiz/"]').href = "/learn/quiz/" + t;
-    document.querySelector('nav a[href^="/learn/graph"]').href = "/learn/graph?term=" + t;
+    document.querySelector('nav a[href^="{{ base }}/quiz/"]').href = "{{ base }}/quiz/" + t;
+    document.querySelector('nav a[href^="{{ base }}/graph"]').href = "{{ base }}/graph?term=" + t;
   });
   // the chat asks about whichever definition the card shows
   let chatThread = crypto.randomUUID();  // one conversation per opened card
@@ -34,7 +34,7 @@
     {% endfor %}
     <div class="next">
       <div class="label">Learn next</div>
-      {% for x in next %}<a href="/learn/term/{{ x.link | urlencode }}" hx-get="/learn/term/{{ x.link | urlencode }}" hx-target="#card" hx-push-url="true">{{ x.name }} <span>· {{ x.chapter }}</span></a>
+      {% for x in next %}<a href="{{ base }}/term/{{ x.link | urlencode }}" hx-get="{{ base }}/term/{{ x.link | urlencode }}" hx-target="#card" hx-push-url="true">{{ x.name }} <span>· {{ x.chapter }}</span></a>
       {% else %}<span class="none">Nothing ready: mark what you know.</span>{% endfor %}
     </div>
   </section>
@@ -46,7 +46,7 @@
     <div class="log" id="log"></div>
     <div class="wait" id="wait">Searching the notes and writing an answer…</div>
     <form hx-post="" hx-target="#log" hx-swap="beforeend" hx-indicator="#wait" hx-disabled-elt="find input" hx-vals="js:{thread: chatThread}"
-          hx-on::config-request="event.detail.path = '/learn/ask/' + encodeURIComponent(openTerm())"
+          hx-on::config-request="event.detail.path = '{{ base }}/ask/' + encodeURIComponent(openTerm())"
           hx-on::after-request="if (event.detail.successful) this.reset()">
       <input name="question" placeholder="Ask about this definition" aria-label="Ask about this definition" autocomplete="off" required>
     </form>

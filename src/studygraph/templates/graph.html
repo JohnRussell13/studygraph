@@ -95,7 +95,7 @@
     const frame = () => (shown.has(OPEN) && nodes.length > 30 ? net.focus(OPEN, {scale: 0.9}) : net.fit());
     if (mode === "dag") net.once("afterDrawing", frame);
     else net.once("stabilizationIterationsDone", () => { net.setOptions({physics: false}); frame(); });
-    net.on("click", (e) => { if (e.nodes.length) location.href = "/learn/term/" + encodeURIComponent(byId[e.nodes[0]].link); });
+    net.on("click", (e) => { if (e.nodes.length) location.href = "{{ base }}/term/" + encodeURIComponent(byId[e.nodes[0]].link); });
     net.on("hoverNode", () => (el.style.cursor = "pointer"));
     net.on("blurNode", () => (el.style.cursor = "default"));
   }

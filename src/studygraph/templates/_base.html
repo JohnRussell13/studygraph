@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{{ term.name }}{% endblock %} · General relativity</title>
+<title>{% block title %}{{ term.name }}{% endblock %} · {{ course_title }}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -27,11 +27,11 @@
 </head>
 <body>
 <header>
-  <div class="brand">General relativity</div>
+  <a class="brand" href="/">{{ course_title }}</a>
   <nav aria-label="Views">
-    <a href="/learn/term/{{ term.term | urlencode }}" {% if view == "learn" %}class="on"{% endif %}>Learn</a>
-    <a href="/learn/quiz/{{ term.term | urlencode }}" {% if view == "quiz" %}class="on"{% endif %}>Quiz</a>
-    <a href="/learn/graph?term={{ term.term | urlencode }}" {% if view == "graph" %}class="on"{% endif %}>Graph</a>
+    <a href="{{ base }}/term/{{ term.term | urlencode }}" {% if view == "learn" %}class="on"{% endif %}>Learn</a>
+    <a href="{{ base }}/quiz/{{ term.term | urlencode }}" {% if view == "quiz" %}class="on"{% endif %}>Quiz</a>
+    <a href="{{ base }}/graph?term={{ term.term | urlencode }}" {% if view == "graph" %}class="on"{% endif %}>Graph</a>
   </nav>
   <div class="spacer"></div>
   <div class="progress" id="progress"><span><b>{{ progress.known }}</b> of {{ progress.total }} definitions known</span>

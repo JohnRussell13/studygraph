@@ -5,10 +5,10 @@ CHOICE = {"type": "choice", "question": "Which is a vector space?", "options": [
 
 
 def test_flags_are_stored(tmp_path, monkeypatch):
-    monkeypatch.setattr(learn, "PROGRESS", tmp_path / "p.db")
-    assert learn.flags() == []
-    learn.add_flag("d", CHOICE, "a", "wrong", "c is", "a is a vector space too")
-    [f] = learn.flags()
+    db_ = tmp_path / "p.db"
+    assert learn.flags(db_) == []
+    learn.add_flag(db_, "d", CHOICE, "a", "wrong", "c is", "a is a vector space too")
+    [f] = learn.flags(db_)
     assert (f["item"], f["answer"], f["comment"]) == (CHOICE, "a", "a is a vector space too")
 
 

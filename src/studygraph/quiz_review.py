@@ -1,7 +1,7 @@
 """sg-quiz-review: judge flagged quiz questions offline, as a Phoenix experiment.
 
 In the learning app a student can flag a quiz question ("Flag this question", with
-a comment). This script uploads the flags (data/progress.db) to Phoenix as a dataset,
+a comment). This script uploads a course's flags (its progress.db) to Phoenix as a dataset,
 one version per set of flags, and runs a judge over them: a (preferably stronger)
 model reads the notes' material, the question, the model answer, the student's
 answer, the grade and the comment, and decides who was right.
@@ -24,7 +24,7 @@ import argparse
 import hashlib
 import os
 
-from . import generate, learn, quiz, tracing
+from . import course, db, generate, learn, quiz, tracing
 
 JUDGE_MODEL = os.environ.get("SG_JUDGE_MODEL", generate.MODEL)
 PROBLEMS = ["none", "bad question", "wrong model answer", "unfair grade"]
@@ -104,20 +104,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Judge flagged quiz questions (Phoenix experiment).")
     ap.add_argument("--model", default=JUDGE_MODEL, help="judge model (default: SG_JUDGE_MODEL)")
     ap.add_argument("--dry-run", action="store_true", help="one flag, nothing saved")
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     args = ap.parse_args()
 
-    rows = learn.flags()
+    c = course.get(args.course)
+    rows = learn.flags(c.progress)
     if not rows:
         print("no flags yet: flag a question in the quiz first")
         return
     from phoenix.client import Client  # lazy: only in the tracing uv group
 
     client = Client(base_url=tracing.BASE_URL)
-    defs = learn.definitions()["defs"]
-    name = dataset_name(rows)
+    defs = learn.definitions(c.name)["defs"]
+    name = f"{c.name}-{dataset_name(rows)}"
     if name not in {d["name"] for d in client.datasets.list()}:
         client.datasets.create_dataset(
-            name=name, examples=examples(rows, lambda i: learn._material(defs[i])),
+            name=name, examples=examples(rows, lambda i: learn._material(c.name, defs[i])),
             dataset_description="flagged quiz questions from the learning app")
         print(f"uploaded {len(rows)} flags as dataset {name!r}")
     ds = client.datasets.get_dataset(dataset=name)

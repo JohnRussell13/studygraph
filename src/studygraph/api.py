@@ -15,7 +15,11 @@ POST /ask
   thread_id  agent only: send back the id from a previous answer to ask a
              follow-up in the same conversation (history is kept in memory)
 GET /health  database reachable, number of chunks
-GET /learn   the learning web app (learn.py): knowledge map + term cards
+GET /        the learning web app (learn.py): pick a course, then its knowledge
+             map, quizzes and graph under /learn/<course>/
+
+sg-app does what sg-api does, after starting the Docker databases and building
+(in the background) every course in courses/ that is new or changed.
 
 The handlers are plain `def`, so FastAPI runs them in its thread pool: the
 Ollama and Postgres calls block, and each request gets its own connection.
@@ -23,13 +27,14 @@ Ollama and Postgres calls block, and each request gets its own connection.
 
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, Field
 
-from . import agent, db, generate, learn, search, tracing
+from . import agent, course, db, generate, learn, search, tracing
 
 
 @asynccontextmanager
@@ -100,6 +105,22 @@ def main() -> None:
     import uvicorn
 
     uvicorn.run(app, host="127.0.0.1", port=8000)
+
+
+def app_main() -> None:
+    """sg-app: databases up, new or changed courses built in the background, then serve."""
+    import subprocess
+    import threading
+
+    compose = Path(__file__).resolve().parents[2] / "compose.yaml"
+    subprocess.run(["docker", "compose", "-f", str(compose), "up", "-d", "--wait"], check=False)
+
+    def built(c: course.Course) -> None:  # the app caches a course's graph and macros
+        learn.definitions.cache_clear()
+        learn.course_macros.cache_clear()
+
+    threading.Thread(target=course.build_all, args=(generate.MODEL, built), daemon=True).start()
+    main()
 
 
 if __name__ == "__main__":

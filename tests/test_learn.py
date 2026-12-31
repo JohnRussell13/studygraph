@@ -13,7 +13,7 @@ def test_macros_keeps_math_commands_with_nested_braces(tmp_path):
     p.write_text(r"\newcommand{\R}{\mathbb{R}}" "\n"
                  r"\newcommand{\inner}[2]{\langle #1, #2\rangle}" "\n"
                  r"\newcommand{\why}[1]{\begin{whybox}#1\end{whybox}}" "\n")
-    assert learn.macros.__wrapped__(p) == {r"\R": r"\mathbb{R}", r"\inner": r"\langle #1, #2\rangle"}
+    assert learn.macros(p) == {r"\R": r"\mathbb{R}", r"\inner": r"\langle #1, #2\rangle"}
 
 
 def test_chapter_number_from_chunk_id():
@@ -36,12 +36,12 @@ def test_statuses_known_ready_locked():
 
 
 def test_progress_is_stored(tmp_path, monkeypatch):
-    monkeypatch.setattr(learn, "PROGRESS", tmp_path / "p.db")
-    learn.set_known("x", True)
-    learn.set_known("x", True)  # idempotent
-    learn.set_known("y", True)
-    learn.set_known("y", False)
-    assert learn.known() == {"x"}
+    db_ = tmp_path / "p.db"
+    learn.set_known(db_, "x", True)
+    learn.set_known(db_, "x", True)  # idempotent
+    learn.set_known(db_, "y", True)
+    learn.set_known(db_, "y", False)
+    assert learn.known(db_) == {"x"}
 
 
 def test_strip_citations_keeps_unknown_brackets():
@@ -50,10 +50,10 @@ def test_strip_citations_keeps_unknown_brackets():
 
 
 def test_quiz_answers_count_first_try_only(tmp_path, monkeypatch):
-    monkeypatch.setattr(learn, "PROGRESS", tmp_path / "p.db")
-    learn.record_answer("a1", "d", 0, "correct", 3)
-    learn.record_answer("a1", "d", 0, "wrong", 3)  # a second answer to the same question is ignored
-    assert learn.record_answer("a1", "d", 2, "partly", 3) == ["correct", None, "partly"]
+    db_ = tmp_path / "p.db"
+    learn.record_answer(db_, "a1", "d", 0, "correct", 3)
+    learn.record_answer(db_, "a1", "d", 0, "wrong", 3)  # a second answer to the same question is ignored
+    assert learn.record_answer(db_, "a1", "d", 2, "partly", 3) == ["correct", None, "partly"]
 
 
 def test_graph_edges_go_from_need_to_definition():

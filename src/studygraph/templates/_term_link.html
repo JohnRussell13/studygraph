@@ -1,2 +1,2 @@
-<a class="term{% if d.id == term.id %} on{% endif %}" data-def="{{ d.id }}" href="/learn/term/{{ d.link | urlencode }}"
-   hx-get="/learn/term/{{ d.link | urlencode }}" hx-target="#card" hx-push-url="true"><span class="dot {{ d.status }}"></span>{{ d.name }}</a>
+<a class="term{% if d.id == term.id %} on{% endif %}" data-def="{{ d.id }}" href="{{ base }}/term/{{ d.link | urlencode }}"
+   hx-get="{{ base }}/term/{{ d.link | urlencode }}" hx-target="#card" hx-push-url="true"><span class="dot {{ d.status }}"></span>{{ d.name }}</a>
