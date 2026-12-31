@@ -30,6 +30,9 @@ lists your courses; a course opens once it is built. The first build is the slow
 half an hour for 300 chunks on a 4-core CPU without a GPU, mostly the LLM writing summaries.
 Later starts skip courses whose zip has not changed.
 
+To stop: Ctrl-C stops the app; the databases keep running in Docker until `docker compose stop`
+(their data stays, so the next start is quick).
+
 ## Your notes
 
 One folder per course in `courses/`, holding your PDFs (not read, kept for you) and **one zip**
