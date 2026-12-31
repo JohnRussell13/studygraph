@@ -14,10 +14,17 @@ Each course keeps its own files in courses/<name>/: src/ (the unzipped LaTeX) an
 data/ (chunks, LLM summary cache, and the learning app's progress and quizzes).
 Postgres and Neo4j are shared; every row and node is tagged with the course name.
 
-An optional courses/<name>/course.toml names the course and its subject:
+An optional courses/<name>/course.toml names the course and tunes the prompts:
 
     title = "Galois theory"
     subject = "Galois theory and the solvability of polynomial equations"
+    terms = "the precise mathematical terms"     # what search queries should use
+    [rewrite_example]                             # one example for the query rewriter
+    question = "why can't the quintic be solved like the quartic?"
+    query = "solvable group radical extension Abel-Ruffini"
+
+The prompts say "lecture notes on {subject}" (default: the title), so the same
+code serves notes on any subject.
 """
 
 import argparse
@@ -97,6 +104,16 @@ def in_database(name: str) -> bool:
             return conn.execute("SELECT 1 FROM chunks WHERE course = %s LIMIT 1", (name,)).fetchone() is not None
     except Exception:  # no chunks table yet, or no course column (before courses)
         return False
+
+
+def prompt(text: str, name: str) -> str:
+    """A prompt with the course's {subject}, {terms} and {example} filled in."""
+    info = Course(name, ROOT / name).info
+    ex = info.get("rewrite_example")
+    example = f"Example\nQuestion: {ex['question']}\nQuery: {ex['query']}\n\n" if ex else ""
+    return (text.replace("{subject}", info["subject"])
+            .replace("{terms}", info.get("terms", "the precise technical terms"))
+            .replace("{example}", example))
 
 
 def sha(path: Path) -> str:

@@ -30,11 +30,11 @@ JUDGE_MODEL = os.environ.get("SG_JUDGE_MODEL", generate.MODEL)
 PROBLEMS = ["none", "bad question", "wrong model answer", "unfair grade"]
 
 JUDGE = """You review a flagged quiz question from a learning app built on lecture notes on
-general relativity and differential geometry. A student answered it, the app graded the
+{subject}. A student answered it, the app graded the
 answer, and the student flagged the question with a comment. Using the material from the
 notes, decide:
 
-student_right: was the student's answer mathematically right?
+student_right: was the student's answer right?
 problem: "bad question" (trivial, ambiguous, unanswerable or not about the material),
 "wrong model answer" (the app's correct option or model answer is wrong), "unfair grade"
 (the grade does not match the student's answer), or "none" (the flag is not justified).
@@ -73,9 +73,9 @@ def prompt(x: dict) -> str:
             f"\nApp's grade: {x['grade']} ({x['feedback']})\nStudent's comment: {x['comment']}")
 
 
-def judge_task(model: str):
+def judge_task(model: str, course_name: str = db.COURSE):
     def task(input) -> dict:
-        out = quiz.parse(generate.llm([{"role": "system", "content": JUDGE},
+        out = quiz.parse(generate.llm([{"role": "system", "content": course.prompt(JUDGE, course_name)},
                                        {"role": "user", "content": prompt(input)}], model, format=SCHEMA))
         problem = out.get("problem") if out.get("problem") in PROBLEMS else "none"
         return {"student_right": bool(out.get("student_right")), "problem": problem,
@@ -124,7 +124,7 @@ def main() -> None:
         print(f"uploaded {len(rows)} flags as dataset {name!r}")
     ds = client.datasets.get_dataset(dataset=name)
     client.experiments.run_experiment(
-        dataset=ds, task=judge_task(args.model),
+        dataset=ds, task=judge_task(args.model, c.name),
         evaluators={"flag_confirmed": flag_confirmed, "grader_agrees": grader_agrees, "problem": problem},
         experiment_name=f"judge-{args.model}", experiment_metadata={"judge_model": args.model},
         dry_run=args.dry_run, timeout=600)

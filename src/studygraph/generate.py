@@ -13,12 +13,12 @@ import time
 
 import ollama
 
-from . import db, search, tracing
+from . import course as prompts, db, search, tracing
 
 MODEL = os.environ.get("SG_CHAT_MODEL", "qwen2.5:3b")
 NOT_FOUND = "Not in the notes."
 
-SYSTEM = f"""You answer questions about a set of lecture notes on general relativity.
+SYSTEM = f"""You answer questions about a set of lecture notes on {{subject}}.
 Use ONLY the sources given in the user message, never outside knowledge.
 After each claim, cite the id of the source it comes from in square brackets,
 e.g. [notes/ch02-manifolds.tex#def:chart].
@@ -89,8 +89,8 @@ def _llm(messages: list[dict], model: str, span, **kw) -> str:
     return text
 
 
-def generate_answer(question: str, chunks: list[dict], model: str = MODEL) -> str:
-    return llm([{"role": "system", "content": SYSTEM},
+def generate_answer(question: str, chunks: list[dict], model: str = MODEL, course: str = db.COURSE) -> str:
+    return llm([{"role": "system", "content": prompts.prompt(SYSTEM, course)},
                 {"role": "user", "content": build_prompt(question, chunks)}], model)
 
 
@@ -103,7 +103,7 @@ def answer(conn, question: str, top_k: int = 5, model: str = MODEL, course: str 
     t0 = time.perf_counter()
     ids = search.search(conn, question, top_k, course=course, **search_kw)
     t1 = time.perf_counter()
-    text = generate_answer(question, fetch(conn, ids, course), model)
+    text = generate_answer(question, fetch(conn, ids, course), model, course)
     t2 = time.perf_counter()
     return {
         "question": question,
@@ -125,7 +125,7 @@ def answer_global(question: str, model: str = MODEL, course: str = db.COURSE) ->
 
     t0 = time.perf_counter()
     sources = graph.summaries(course)
-    text = generate_answer(question, sources, model)
+    text = generate_answer(question, sources, model, course)
     ids = [s["id"] for s in sources]
     return {"question": question, "answer": text, "not_found": is_refusal(text),
             "retrieved": ids, "cited": cited_ids(text, ids), "model": model,
@@ -140,7 +140,7 @@ def main() -> None:
     ap.add_argument("-m", "--mode", choices=search.MODES, default="hybrid")
     ap.add_argument("--kind", action="append", dest="kinds", metavar="KIND")
     ap.add_argument("--source", choices=["notes", "examples", "history"])
-    ap.add_argument("--course", default=db.COURSE)
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--global", dest="scope_global", action="store_true",
                     help="broad question: answer from the chapter summaries, not from search")

@@ -12,8 +12,9 @@ from pgvector.psycopg import register_vector
 
 DSN = os.environ.get("SG_DSN", "postgresql://sg:sg@localhost:5432/sg")
 DIM = 768  # nomic-embed-text output size
-# Each course (a folder under courses/) has its own rows, tagged with its name.
-COURSE = os.environ.get("SG_COURSE", "gen-rel")
+# Each course (a folder under courses/) has its own rows, tagged with its name. The
+# command-line tools work on SG_COURSE unless given --course; the app picks per page.
+COURSE = os.environ.get("SG_COURSE", "")
 
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -51,7 +52,7 @@ def connect() -> psycopg.Connection:
 
 # Tables from before courses: tag their rows with the default course.
 MIGRATE = f"""
-ALTER TABLE chunks ADD COLUMN IF NOT EXISTS course text NOT NULL DEFAULT '{COURSE}';
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS course text NOT NULL DEFAULT '{COURSE or "default"}';
 ALTER TABLE chunks ALTER COLUMN course DROP DEFAULT;
 ALTER TABLE chunks DROP CONSTRAINT IF EXISTS chunks_pkey;
 ALTER TABLE chunks ADD PRIMARY KEY (course, id);
