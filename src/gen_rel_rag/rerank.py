@@ -30,11 +30,12 @@ def encoder():
     return _encoder
 
 
-def passages(conn, ids: list[str]) -> list[str]:
+def passages(conn, ids: list[str], course: str) -> list[str]:
     """What the reranker reads per chunk: chapter > section, then the text
     (the same context the embedding model gets, minus nomic's prefix)."""
     rows = {r[0]: r[1:] for r in conn.execute(
-        "SELECT id, chapter, section, text FROM chunks WHERE id = ANY(%s)", (ids,))}
+        "SELECT id, chapter, section, text FROM chunks WHERE course = %s AND id = ANY(%s)",
+        (course, ids))}
     out = []
     for i in ids:
         chapter, section, text = rows[i]
@@ -43,9 +44,9 @@ def passages(conn, ids: list[str]) -> list[str]:
     return out
 
 
-def rerank(conn, question: str, ids: list[str]) -> list[str]:
+def rerank(conn, question: str, ids: list[str], course: str) -> list[str]:
     """Re-sort candidate ids by cross-encoder score, best first."""
     if not ids:
         return ids
-    scores = list(encoder().rerank(question, passages(conn, ids)))
+    scores = list(encoder().rerank(question, passages(conn, ids, course)))
     return [i for _, i in sorted(zip(scores, ids), key=lambda p: p[0], reverse=True)]

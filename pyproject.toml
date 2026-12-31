@@ -27,6 +27,7 @@ grr-exp = "gen_rel_rag.experiments:main"
 grr-api = "gen_rel_rag.api:main"
 grr-graph = "gen_rel_rag.graph:main"
 grr-quiz-review = "gen_rel_rag.quiz_review:main"
+grr-course = "gen_rel_rag.course:main"
 
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]

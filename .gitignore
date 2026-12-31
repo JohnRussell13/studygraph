@@ -1,5 +1,6 @@
 # private corpus and anything derived from it
 gen-rel/
+courses/
 corpus/
 data/
 # python

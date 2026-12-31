@@ -12,11 +12,14 @@ from pgvector.psycopg import register_vector
 
 DSN = os.environ.get("GRR_DSN", "postgresql://grr:grr@localhost:5432/grr")
 DIM = 768  # nomic-embed-text output size
+# Each course (a folder under courses/) has its own rows, tagged with its name.
+COURSE = os.environ.get("GRR_COURSE", "gen-rel")
 
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS chunks (
-    id        text PRIMARY KEY,
+    course    text NOT NULL,
+    id        text NOT NULL,
     file      text NOT NULL,
     kind      text NOT NULL,
     chapter   text,
@@ -31,7 +34,8 @@ CREATE TABLE IF NOT EXISTS chunks (
     tsv       tsvector GENERATED ALWAYS AS (
                   setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
                   setweight(to_tsvector('english', text), 'B')
-              ) STORED
+              ) STORED,
+    PRIMARY KEY (course, id)
 );
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 """
@@ -45,6 +49,19 @@ def connect() -> psycopg.Connection:
     return conn
 
 
+# Tables from before courses: tag their rows with the default course.
+MIGRATE = f"""
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS course text NOT NULL DEFAULT '{COURSE}';
+ALTER TABLE chunks ALTER COLUMN course DROP DEFAULT;
+ALTER TABLE chunks DROP CONSTRAINT IF EXISTS chunks_pkey;
+ALTER TABLE chunks ADD PRIMARY KEY (course, id);
+"""
+
+
 def init_schema(conn: psycopg.Connection) -> None:
     conn.execute(SCHEMA)
+    has_course = conn.execute("SELECT 1 FROM information_schema.columns "
+                              "WHERE table_name = 'chunks' AND column_name = 'course'").fetchone()
+    if not has_course:
+        conn.execute(MIGRATE)
     conn.commit()
