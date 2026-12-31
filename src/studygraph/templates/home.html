@@ -14,12 +14,14 @@
 <main class="home">
   <h1>Your courses</h1>
   {% for c in courses %}
-  <div class="panel course">
-    {% if c.state == "ready" %}
-    <a class="title" href="{{ c.link }}">{{ c.title }}</a>
+  {% if c.state == "ready" %}
+  <a class="panel course link" href="{{ c.link }}">
+    <span class="title">{{ c.title }}</span>
     <div class="progress"><span><b>{{ c.progress.known }}</b> of {{ c.progress.total }} definitions known</span>
       <div class="bar"><div style="width: {{ c.progress.pct }}%"></div></div></div>
-    {% else %}
+  </a>
+  {% else %}
+  <div class="panel course">
     <span class="title">{{ c.title }}</span>
     <p class="state">
       {% if c.state == "building" %}Building: reading the notes and writing summaries. This page refreshes by itself.
@@ -27,8 +29,8 @@
       {% elif c.state == "no zip" %}Needs exactly one .zip with the LaTeX source in {{ root }}/{{ c.name }}/.
       {% else %}{{ c.state }}{% endif %}
     </p>
-    {% endif %}
   </div>
+  {% endif %}
   {% else %}
   <div class="panel course"><p class="state">No courses yet. Make a folder in {{ root }}/ with your PDFs and a .zip of
     their LaTeX source, then restart the app.</p></div>

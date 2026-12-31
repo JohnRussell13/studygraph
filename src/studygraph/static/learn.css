@@ -168,6 +168,8 @@ main { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 24px; align-item
 main.home { flex-direction: column; align-items: stretch; max-width: 720px; margin: 0 auto; }
 .home h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; }
 .course { padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
-.course .title { font-size: 18px; font-weight: 600; color: var(--ink); text-decoration: none; }
-.course a.title:hover { color: var(--accent); }
+.course .title { font-size: 18px; font-weight: 600; color: var(--ink); }
+a.course { color: inherit; text-decoration: none; }
+a.course:hover { border-color: #C9CBD1; }
+a.course:hover .title { color: var(--accent); }
 .course .state { margin: 0; color: var(--muted); font-size: 14px; }
