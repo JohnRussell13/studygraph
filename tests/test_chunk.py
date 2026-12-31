@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from gen_rel_rag.chunk import chunk_file, clean
+from studygraph.chunk import chunk_file, clean
 
 TEX = r"""
 \chapter{Manifolds}\label{ch:manifolds}

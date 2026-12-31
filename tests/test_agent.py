@@ -1,6 +1,6 @@
 import json
 
-from gen_rel_rag import agent, generate, search
+from studygraph import agent, generate, search
 
 
 def test_same_results_threshold():

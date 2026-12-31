@@ -1,10 +1,10 @@
-"""grr-exp: benchmarks as Phoenix experiments (needs the Phoenix server).
+"""sg-exp: benchmarks as Phoenix experiments (needs the Phoenix server).
 
-    grr-exp retrieval [-m MODE] [-n CANDIDATES] [-k K]  no LLM, seconds
-    grr-exp answers [--pipeline plain|agent|global]     LLM, minutes
+    sg-exp retrieval [-m MODE] [-n CANDIDATES] [-k K]  no LLM, seconds
+    sg-exp answers [--pipeline plain|agent|global]     LLM, minutes
                     [-m MODE] [--no-ragas]              (uv groups: tracing, ragas)
     (both: [--split SPLIT], e.g. prereq or global)
-    grr-exp summary                                     mean score per experiment
+    sg-exp summary                                     mean score per experiment
 
 The golden set is uploaded as a Phoenix *dataset* (one per version of the file),
 with splits in_scope / out_of_scope / global, plus one per question type (lookup,
@@ -74,7 +74,7 @@ def dataset(client, path: Path, splits=None):
     name = dataset_name(path)
     if name not in {d["name"] for d in client.datasets.list()}:
         client.datasets.create_dataset(name=name, examples=examples(path),
-                                       dataset_description=f"gen-rel-rag golden set ({path})")
+                                       dataset_description=f"studygraph golden set ({path})")
         print(f"uploaded {path} as dataset {name!r}")
     return client.datasets.get_dataset(dataset=name, splits=splits)
 
@@ -308,7 +308,7 @@ def main() -> None:
     client = Client(base_url=tracing.BASE_URL)
     if args.what == "summary":
         return summary(client, args.golden)
-    tracing.setup()  # with GRR_TRACE=1, the agent's node and LLM spans go to Phoenix too
+    tracing.setup()  # with SG_TRACE=1, the agent's node and LLM spans go to Phoenix too
     with db.connect() as conn:
         if args.what == "retrieval":
             ds = dataset(client, args.golden, splits=[args.split or "in_scope"])

@@ -21,21 +21,21 @@ boxes are what scale (many users, many documents) would add.*
 
 | Stage | What | Code |
 |---|---|---|
-| Chunk | LaTeX-aware: one chunk per definition, theorem, comment box, worked example, keeping its `\label`s and never splitting an equation. 684 chunks. | `chunk.py` (`grr-chunk`) |
+| Chunk | LaTeX-aware: one chunk per definition, theorem, comment box, worked example, keeping its `\label`s and never splitting an equation. 684 chunks. | `chunk.py` (`sg-chunk`) |
 | Index | `nomic-embed-text` embeddings (768-d) in Postgres + pgvector, plus a weighted full-text index. | `ingest.py`, `db.py`, `embed.py` |
 | Search | **Hybrid**: dense (cosine) and sparse (Postgres full-text, OR-ed terms) top 20 each, fused with reciprocal rank fusion (k = 60). Optional cross-encoder **rerank** (`bge-reranker-base`). Filters by kind and source. | `search.py`, `rerank.py` |
-| Answer | `qwen2.5:3b` answers from the top 5 chunks only, citing chunk ids, or says "Not in the notes." | `generate.py` (`grr-ask`) |
-| Agent | LangGraph: condense the follow-up with chat history → retrieve → LLM grade → rewrite and retry once (skipped if the retry finds the same chunks) → generate. The grader only triggers the retry; it never refuses on its own. | `agent.py` (`grr-chat`) |
-| API | FastAPI `POST /ask` (agent or plain, `thread_id` for follow-ups), `GET /health`. | `api.py` (`grr-api`) |
+| Answer | `qwen2.5:3b` answers from the top 5 chunks only, citing chunk ids, or says "Not in the notes." | `generate.py` (`sg-ask`) |
+| Agent | LangGraph: condense the follow-up with chat history → retrieve → LLM grade → rewrite and retry once (skipped if the retry finds the same chunks) → generate. The grader only triggers the retry; it never refuses on its own. | `agent.py` (`sg-chat`) |
+| API | FastAPI `POST /ask` (agent or plain, `thread_id` for follow-ups), `GET /health`. | `api.py` (`sg-api`) |
 | Traces | OpenTelemetry → Phoenix: one span per graph node and per LLM call (prompt, output, tokens). | `tracing.py` |
-| Evals | Golden set as a Phoenix dataset; every setup is a Phoenix experiment, scored per question. | `experiments.py` (`grr-exp`) |
-| Term graph | The notes mark every defined term (`\defterm`) and every later use (`\useterm`). Neo4j holds the resulting graph (228 terms, 723 "uses" edges) under the chapter → section hierarchy, with chapter-to-chapter dependency edges and LLM-written section and chapter summaries. | `graph.py` (`grr-graph`) |
+| Evals | Golden set as a Phoenix dataset; every setup is a Phoenix experiment, scored per question. | `experiments.py` (`sg-exp`) |
+| Term graph | The notes mark every defined term (`\defterm`) and every later use (`\useterm`). Neo4j holds the resulting graph (228 terms, 723 "uses" edges) under the chapter → section hierarchy, with chapter-to-chapter dependency edges and LLM-written section and chapter summaries. | `graph.py` (`sg-graph`) |
 | Learning app | Web app on the term graph: knowledge map, definition cards, a chat with the agent about the open definition, LLM-written quizzes, a prerequisite graph. See [Learning app](#learning-app). | `learn.py`, `quiz.py`, `quiz_review.py` |
 | Graph in retrieval | Search mode `graph`: hybrid top 5, plus up to 3 definitions of the terms those chunks use. `--global`: broad questions are answered from the 17 chapter summaries instead of searched chunks (GraphRAG map-reduces over its summaries; these fit one prompt). | `search.py`, `generate.py` |
 
 ## Learning app
 
-`grr-api` also serves a small learning app at `/learn` (FastAPI + Jinja templates + htmx, math
+`sg-api` also serves a small learning app at `/learn` (FastAPI + Jinja templates + htmx, math
 rendered by KaTeX with the notes' own macros parsed from the LaTeX preamble). The unit of
 learning is a **definition box**: terms defined together (subspace and product topology) are
 learned together, so the 228 terms become 120 entries.
@@ -59,7 +59,7 @@ How the pieces are built:
   before JSON parsing (`\textbf` would otherwise become a tab and "extbf"). Sets are cached by the
   material's hash.
 - **Bad questions are flagged, then judged offline.** Under each answered question the student
-  can flag it with a comment. `grr-quiz-review` uploads the flags to Phoenix as a dataset and runs
+  can flag it with a comment. `sg-quiz-review` uploads the flags to Phoenix as a dataset and runs
   a judge model as an experiment: `flag_confirmed`, `grader_agrees` (the app's grade against the
   judge) and the kind of problem (bad question, wrong model answer, unfair grade), split by
   question type. It is the small-scale version of logging events to a stream and judging them in
@@ -166,37 +166,37 @@ docker compose up -d                          # Postgres 17 + pgvector on localh
 ollama pull nomic-embed-text && ollama pull qwen2.5:3b
 uv sync
 
-uv run grr-chunk path/to/notes -o data/chunks.jsonl   # folder with notes/ and examples/
-uv run grr-ingest data/chunks.jsonl                    # embed + load (full rebuild)
+uv run sg-chunk path/to/notes -o data/chunks.jsonl   # folder with notes/ and examples/
+uv run sg-ingest data/chunks.jsonl                    # embed + load (full rebuild)
 
-uv run grr-search "What is a Killing vector field?"    # top chunks
-uv run grr-ask "What is a Killing vector field?"       # one answer with citations
-uv run grr-chat                                        # multi-turn agent
-uv run grr-api                                         # http://localhost:8000/docs
+uv run sg-search "What is a Killing vector field?"    # top chunks
+uv run sg-ask "What is a Killing vector field?"       # one answer with citations
+uv run sg-chat                                        # multi-turn agent
+uv run sg-api                                         # http://localhost:8000/docs
 ```
 
 Traces and experiments (Phoenix UI at http://localhost:6006):
 
 ```bash
 uv run --group tracing phoenix serve
-GRR_TRACE=1 uv run --group tracing grr-chat            # every turn becomes a trace
+SG_TRACE=1 uv run --group tracing sg-chat            # every turn becomes a trace
 
-uv run --group tracing grr-exp retrieval               # -m dense|sparse|hybrid|rerank
-uv run --group tracing --group ragas grr-exp answers --pipeline agent
-uv run --group tracing grr-exp summary                 # the table above
+uv run --group tracing sg-exp retrieval               # -m dense|sparse|hybrid|rerank
+uv run --group tracing --group ragas sg-exp answers --pipeline agent
+uv run --group tracing sg-exp summary                 # the table above
 ```
 
-Term graph (Neo4j Browser at http://localhost:7474, user `neo4j`, password `grr-graph`):
+Term graph (Neo4j Browser at http://localhost:7474, user `neo4j`, password `sg-graph`):
 
 ```bash
 docker compose up -d graph
-uv run grr-graph load                                  # data/chunks.jsonl -> Neo4j
+uv run sg-graph load                                  # data/chunks.jsonl -> Neo4j
 ```
 
 ```bash
-uv run grr-graph summarize                             # LLM names + summaries, cached
-uv run grr-ask -m graph "What is a gauge potential?"   # + definitions of used terms
-uv run grr-ask --global "Which physics topics do the notes cover?"
+uv run sg-graph summarize                             # LLM names + summaries, cached
+uv run sg-ask -m graph "What is a gauge potential?"   # + definitions of used terms
+uv run sg-ask --global "Which physics topics do the notes cover?"
 ```
 
 ```cypher
@@ -208,8 +208,8 @@ MATCH p = (:Term {name: 'geodesic'})-[:USES*]->(:Term) RETURN p   // all prerequ
 Learning app (needs Postgres and Neo4j loaded as above):
 
 ```bash
-uv run grr-api                                         # http://localhost:8000/learn
-uv run --group tracing grr-quiz-review                 # judge flagged questions (--model M)
+uv run sg-api                                         # http://localhost:8000/learn
+uv run --group tracing sg-quiz-review                 # judge flagged questions (--model M)
 ```
 
 The reranker needs `--group rerank` (fastembed, about 1 GB model download on first use).
@@ -218,7 +218,7 @@ Tests: `uv run --group dev pytest`.
 ## Layout
 
 ```
-src/gen_rel_rag/
+src/studygraph/
   chunk.py ingest.py db.py embed.py     ingestion and index
   search.py rerank.py                   hybrid search, cross-encoder rerank
   generate.py agent.py api.py           answering: plain, LangGraph agent, FastAPI

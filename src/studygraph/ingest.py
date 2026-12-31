@@ -1,4 +1,4 @@
-"""grr-ingest: chunks.jsonl -> embeddings -> Postgres, as one course's rows.
+"""sg-ingest: chunks.jsonl -> embeddings -> Postgres, as one course's rows.
 
 Re-running replaces that course's rows (full rebuild): simplest correct
 behaviour, and needed anyway when the embedding model changes.

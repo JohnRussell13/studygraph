@@ -1,4 +1,4 @@
-from gen_rel_rag import learn, quiz_review as qr
+from studygraph import learn, quiz_review as qr
 
 CHOICE = {"type": "choice", "question": "Which is a vector space?", "options": ["a", "b", "c", "d"],
           "answer": 2, "explain": "c is"}

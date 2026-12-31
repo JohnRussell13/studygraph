@@ -1,4 +1,4 @@
-"""grr-course: a folder of notes -> a searchable course.
+"""sg-course: a folder of notes -> a searchable course.
 
 A course is a folder courses/<name>/ (gitignored) with your PDFs and one zip of
 their LaTeX source: notes/, examples/ and optionally history.tex (searched for
@@ -6,9 +6,9 @@ why/how questions, kept out of the term graph). Building it:
 
     unzip -> chunk -> embed into Postgres -> term graph in Neo4j -> LLM summaries
 
-    uv run grr-course list               # courses and whether they are built
-    uv run grr-course build galois       # build one (skipped if the zip is unchanged)
-    uv run grr-course build --all        # every new or changed course
+    uv run sg-course list               # courses and whether they are built
+    uv run sg-course build galois       # build one (skipped if the zip is unchanged)
+    uv run sg-course build --all        # every new or changed course
 
 Each course keeps its own files in courses/<name>/: src/ (the unzipped LaTeX) and
 data/ (chunks, LLM summary cache, and the learning app's progress and quizzes).
@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-ROOT = Path(os.environ.get("GRR_COURSES", "courses"))
+ROOT = Path(os.environ.get("SG_COURSES", "courses"))
 
 
 @dataclass
@@ -60,9 +60,20 @@ class Course:
         """ready, new (never built), changed (zip differs from the last build) or no zip."""
         if self.zip is None:
             return "no zip"
-        if not self.stamp.exists():
+        if not self.stamp.exists() or not in_database(self.name):
             return "new"
         return "ready" if json.loads(self.stamp.read_text())["zip_sha"] == sha(self.zip) else "changed"
+
+
+def in_database(name: str) -> bool:
+    """Postgres has chunks for this course (false after the database volume was reset)."""
+    from . import db
+
+    try:
+        with db.connect() as conn:
+            return conn.execute("SELECT 1 FROM chunks WHERE course = %s LIMIT 1", (name,)).fetchone() is not None
+    except Exception:  # no chunks table yet, or no course column (before courses)
+        return False
 
 
 def sha(path: Path) -> str:
@@ -130,7 +141,7 @@ def main() -> None:
     p.add_argument("name", nargs="?")
     p.add_argument("--all", action="store_true", help="every course that is new or changed")
     p.add_argument("--force", action="store_true", help="rebuild even if the zip is unchanged")
-    p.add_argument("--model", default=os.environ.get("GRR_CHAT_MODEL", "qwen2.5:3b"))
+    p.add_argument("--model", default=os.environ.get("SG_CHAT_MODEL", "qwen2.5:3b"))
     args = ap.parse_args()
     if args.cmd == "list":
         for c in courses():

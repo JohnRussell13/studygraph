@@ -1,7 +1,7 @@
 """Optional tracing to a local Arize Phoenix server (OpenTelemetry).
 
     uv run --group tracing phoenix serve          # UI at http://localhost:6006
-    GRR_TRACE=1 uv run --group tracing grr-chat    # or grr-ask, grr-exp
+    SG_TRACE=1 uv run --group tracing sg-chat    # or sg-ask, sg-exp
 
 Two sources of spans:
 - LangGraph: the OpenInference LangChain instrumentor records the graph run
@@ -10,20 +10,20 @@ Two sources of spans:
   attributes (model, messages, output, token counts), because we call Ollama's
   own client, which no instrumentor covers.
 
-Without GRR_TRACE nothing here runs, and the opentelemetry API is a no-op.
+Without SG_TRACE nothing here runs, and the opentelemetry API is a no-op.
 """
 
 import os
 
-ENDPOINT = os.environ.get("GRR_TRACE_ENDPOINT", "http://localhost:6006/v1/traces")
+ENDPOINT = os.environ.get("SG_TRACE_ENDPOINT", "http://localhost:6006/v1/traces")
 BASE_URL = ENDPOINT.removesuffix("/v1/traces")
-PROJECT = "gen-rel-rag"
+PROJECT = "studygraph"
 
 _provider = None
 
 
 def enabled() -> bool:
-    return os.environ.get("GRR_TRACE") == "1"
+    return os.environ.get("SG_TRACE") == "1"
 
 
 def setup() -> None:

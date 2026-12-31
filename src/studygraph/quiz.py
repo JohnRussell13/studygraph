@@ -31,7 +31,7 @@ CACHE = Path("data/quiz.json")
 CHOICE, OPEN = 1, 2
 QUESTIONS = CHOICE + OPEN
 PASS = 2  # correct answers (of QUESTIONS) that mark the definition known
-_lock = threading.Lock()  # grr-api serves requests in threads: one read-modify-write of the cache at a time
+_lock = threading.Lock()  # sg-api serves requests in threads: one read-modify-write of the cache at a time
 
 PROMPT = f"""You write quiz questions for a student learning from lecture notes on general
 relativity and differential geometry. You get a DEFINITION from the notes and, when the

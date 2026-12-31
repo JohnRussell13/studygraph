@@ -2,9 +2,9 @@ services:
   db:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: grr
-      POSTGRES_PASSWORD: grr   # local dev only, bound to localhost
-      POSTGRES_DB: grr
+      POSTGRES_USER: sg
+      POSTGRES_PASSWORD: sg   # local dev only, bound to localhost
+      POSTGRES_DB: sg
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -12,7 +12,7 @@ services:
   graph:
     image: neo4j:2025-community
     environment:
-      NEO4J_AUTH: neo4j/grr-graph   # local dev only, bound to localhost
+      NEO4J_AUTH: neo4j/sg-graph   # local dev only, bound to localhost
     ports:
       - "127.0.0.1:7474:7474"   # Neo4j Browser (graph view)
       - "127.0.0.1:7687:7687"   # Bolt (driver)

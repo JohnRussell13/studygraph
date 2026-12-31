@@ -1,6 +1,6 @@
 """The learning web app: knowledge map, definition cards, progress.
 
-    uv run grr-api                      # then http://localhost:8000/learn
+    uv run sg-api                      # then http://localhost:8000/learn
 
 Server-rendered HTML (Jinja2 templates) with htmx: clicking a term in the map
 swaps only the card. Math is rendered in the browser by KaTeX, with the notes'
@@ -142,7 +142,7 @@ def break_cycles(needs: dict[str, list[str]], order: dict[str, int]) -> set[tupl
 @cache
 def definitions() -> dict:
     """All definitions, with needs/unlocks between them. Cached: the graph changes
-    only on grr-graph load (restart grr-api after one)."""
+    only on sg-graph load (restart sg-api after one)."""
     rows = [dict(r) for r in graph.shared_driver().execute_query(DEFINITIONS).records]
     by_term = {t: r["id"] for r in rows for t in r["terms"]}
     defs = {r["id"]: r for r in rows}
@@ -204,7 +204,7 @@ def card(conn, d: dict, defs: dict, status: dict[str, str], term: str) -> dict:
 
 # --- progress: which definitions you know (data/progress.db, private) ---
 
-PROGRESS = Path(os.environ.get("GRR_PROGRESS", "data/progress.db"))
+PROGRESS = Path(os.environ.get("SG_PROGRESS", "data/progress.db"))
 
 
 def _progress():
@@ -240,7 +240,7 @@ def record_answer(attempt: str, def_id: str, q: int, verdict: str, n: int) -> li
 
 
 def add_flag(def_id: str, item: dict, answer: str, verdict: str, feedback: str, comment: str) -> None:
-    """A student marks a quiz question as bad; grr-quiz-review judges the flags later."""
+    """A student marks a quiz question as bad; sg-quiz-review judges the flags later."""
     with closing(_progress()) as con, con:
         con.execute("CREATE TABLE IF NOT EXISTS flags (id INTEGER PRIMARY KEY, at TEXT NOT NULL, def_id TEXT,"
                     " item TEXT, answer TEXT, verdict TEXT, feedback TEXT, comment TEXT)")

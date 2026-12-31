@@ -9,7 +9,7 @@ import os
 
 import ollama
 
-MODEL = os.environ.get("GRR_EMBED_MODEL", "nomic-embed-text")
+MODEL = os.environ.get("SG_EMBED_MODEL", "nomic-embed-text")
 DOC_PREFIX = "search_document: "
 QUERY_PREFIX = "search_query: "
 

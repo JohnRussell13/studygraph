@@ -1,7 +1,7 @@
 [project]
-name = "gen-rel-rag"
+name = "studygraph"
 version = "0.1.0"
-description = "RAG agent over LaTeX lecture notes on general relativity, with retrieval and answer evals"
+description = "Turn LaTeX lecture notes into a study app: knowledge map, prerequisite graph, quizzes and a RAG chat, all local"
 authors = [{ name = "Aleksandar Grahovac" }]
 requires-python = ">=3.12"
 dependencies = [
@@ -18,16 +18,16 @@ dependencies = [
 ]
 
 [project.scripts]
-grr-chunk = "gen_rel_rag.chunk:main"
-grr-ingest = "gen_rel_rag.ingest:main"
-grr-search = "gen_rel_rag.search:main"
-grr-ask = "gen_rel_rag.generate:main"
-grr-chat = "gen_rel_rag.agent:main"
-grr-exp = "gen_rel_rag.experiments:main"
-grr-api = "gen_rel_rag.api:main"
-grr-graph = "gen_rel_rag.graph:main"
-grr-quiz-review = "gen_rel_rag.quiz_review:main"
-grr-course = "gen_rel_rag.course:main"
+sg-chunk = "studygraph.chunk:main"
+sg-ingest = "studygraph.ingest:main"
+sg-search = "studygraph.search:main"
+sg-ask = "studygraph.generate:main"
+sg-chat = "studygraph.agent:main"
+sg-exp = "studygraph.experiments:main"
+sg-api = "studygraph.api:main"
+sg-graph = "studygraph.graph:main"
+sg-quiz-review = "studygraph.quiz_review:main"
+sg-course = "studygraph.course:main"
 
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]
