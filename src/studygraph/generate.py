@@ -65,9 +65,12 @@ def llm(messages: list[dict], model: str = MODEL, **kw) -> str:
         return _llm(messages, model, span, **kw)
 
 
+MAX_TOKENS = 1024  # a small model can repeat itself forever; no answer or summary needs more
+
+
 def _llm(messages: list[dict], model: str, span, **kw) -> str:
     resp = ollama.chat(model=model, messages=messages,
-                       options={"temperature": 0, "num_ctx": 8192}, **kw)
+                       options={"temperature": 0, "num_ctx": 8192, "num_predict": MAX_TOKENS}, **kw)
     text = resp.message.content.strip()
     USAGE["calls"] += 1
     USAGE["prompt_tokens"] += resp.prompt_eval_count or 0
