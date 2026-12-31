@@ -43,7 +43,7 @@ def ingest(chunks_path: Path, course: str = db.COURSE) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
-    ap.add_argument("--course", default=db.COURSE)
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     args = ap.parse_args()
     ingest(args.chunks, args.course)
 

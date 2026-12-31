@@ -34,7 +34,7 @@ from typing import Annotated, TypedDict
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from . import db, generate, search, tracing
+from . import course as prompts, db, generate, search, tracing
 
 MAX_RETRIES = 1  # rewrites after a failed grade; each retry costs 2 LLM calls
 SAME_RESULTS = 0.8  # a retry sharing this share of chunks with the last search found nothing new
@@ -58,20 +58,17 @@ history: replace pronouns and references ("it", "that tensor", "the previous one
 what they refer to. If it is already self-contained, return it unchanged.
 Output only the rewritten question."""
 
-GRADE = """You check search results for a question about lecture notes on general
-relativity. Decide whether the sources contain information that answers the question,
+GRADE = """You check search results for a question about lecture notes on {subject}.
+Decide whether the sources contain information that answers the question,
 fully or in part. Respond in JSON: {"relevant": true} or {"relevant": false}."""
 
-REWRITE = """A search of lecture notes on general relativity and differential geometry
+REWRITE = """A search of lecture notes on {subject}
 found nothing relevant for the question below. Rewrite it as a short search query: a few
-plain words, using the precise mathematical and physics terms such notes would use.
+plain words, using {terms} such notes would use.
 Write normal words separated by spaces, not an identifier or a variable name.
 
-Example
-Question: why don't falling objects feel their weight?
-Query: free fall geodesic equivalence principle
-
-Output only the query."""
+{example}Output only the query."""
+# {subject}, {terms}, {example}: from the course's course.toml (course.prompt)
 
 GRADE_SCHEMA = {
     "type": "object",
@@ -109,20 +106,21 @@ def build(conn, model: str = generate.MODEL, top_k: int = 5, checkpointer=None,
     def grade(s: State) -> State:
         chunks = generate.fetch(conn, s["chunk_ids"], course)
         verdict = json.loads(generate.llm([
-            {"role": "system", "content": GRADE},
+            {"role": "system", "content": prompts.prompt(GRADE, course)},
             {"role": "user", "content": generate.build_prompt(s["standalone"], chunks)},
         ], model, format=GRADE_SCHEMA))
         return {"relevant": bool(verdict.get("relevant"))}
 
     def rewrite(s: State) -> State:
         query = generate.llm([
-            {"role": "system", "content": REWRITE},
+            {"role": "system", "content": prompts.prompt(REWRITE, course)},
             {"role": "user", "content": s["standalone"]},
         ], model)
         return {"query": query, "attempts": s["attempts"] + 1, "prev_ids": s["chunk_ids"]}
 
     def answer(s: State) -> State:
-        text = generate.generate_answer(s["standalone"], generate.fetch(conn, s["chunk_ids"], course), model)
+        text = generate.generate_answer(s["standalone"], generate.fetch(conn, s["chunk_ids"], course), model,
+                                        course)
         return {"answer": text, "history": [{"q": s["standalone"], "a": text}]}
 
     def after_retrieve(s: State) -> str:
@@ -154,7 +152,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Chat with the notes (empty line or Ctrl-D quits).")
     ap.add_argument("--model", default=generate.MODEL)
     ap.add_argument("-k", "--top-k", type=int, default=5)
-    ap.add_argument("--course", default=db.COURSE)
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     args = ap.parse_args()
 
     tracing.setup()

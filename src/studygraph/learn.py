@@ -417,7 +417,7 @@ def quiz_questions(request: Request, cname: str, name: str, new: bool = False) -
     """The newest question set (new=true writes another); each load is a new attempt."""
     c = _course(cname)
     d, term = _resolve(name, definitions(c.name))
-    n, qs = quiz.questions(d["id"], _material(c.name, d), new=new, path=c.quiz)
+    n, qs = quiz.questions(d["id"], _material(c.name, d), new=new, path=c.quiz, course=c.name)
     return templates.TemplateResponse(request, "_quiz_questions.html", {
         "questions": qs, "set": n, "attempt": str(uuid.uuid4()), "term": {"term": term}, **_page(c),
         "n": len(qs), "pass": quiz.PASS, "results": [None] * len(qs)})
@@ -436,7 +436,7 @@ def quiz_answer(request: Request, cname: str, name: str, attempt: str = Form(...
     if item["type"] == "choice":
         graded = {"verdict": "correct" if choice == item["answer"] else "wrong", "feedback": item["explain"]}
     else:
-        graded = quiz.grade(_material(c.name, d), item, text)
+        graded = quiz.grade(_material(c.name, d), item, text, c.name)
     results = record_answer(c.progress, attempt, d["id"], q, graded["verdict"], len(qs))
     passed = results.count("correct") >= quiz.PASS
     if passed:

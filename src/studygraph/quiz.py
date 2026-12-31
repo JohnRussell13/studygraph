@@ -25,7 +25,7 @@ import re
 import threading
 from pathlib import Path
 
-from . import generate
+from . import course as prompts, db, generate
 
 CACHE = Path("data/quiz.json")
 CHOICE, OPEN = 1, 2
@@ -33,8 +33,8 @@ QUESTIONS = CHOICE + OPEN
 PASS = 2  # correct answers (of QUESTIONS) that mark the definition known
 _lock = threading.Lock()  # sg-api serves requests in threads: one read-modify-write of the cache at a time
 
-PROMPT = f"""You write quiz questions for a student learning from lecture notes on general
-relativity and differential geometry. You get a DEFINITION from the notes and, when the
+PROMPT = f"""You write quiz questions for a student learning from lecture notes on {{subject}}.
+You get a DEFINITION from the notes and, when the
 notes have them, its INTUITION box and worked EXAMPLEs. Write:
 
 - {CHOICE} multiple-choice question: exactly 4 options, exactly one correct; the wrong ones
@@ -69,10 +69,9 @@ SCHEMA = {
     "required": ["choice", "open"],
 }
 
-GRADE = """You grade a student's answer to a quiz question about lecture notes on general
-relativity and differential geometry. Judge it against the material from the notes and the
-model answer. The student may use other words or a different correct example; judge the
-mathematics. If the model answer is wrong or does not answer the question, judge by the
+GRADE = """You grade a student's answer to a quiz question about lecture notes on {subject}.
+Judge it against the material from the notes and the model answer. The student may use
+other words or a different correct example; judge the substance. If the model answer is wrong or does not answer the question, judge by the
 material instead and do not penalise the student for disagreeing with it.
 
 verdict: "correct" (right and complete enough), "partly" (on the right track, but something
@@ -120,14 +119,14 @@ def shuffled(q: dict, seed: str) -> dict:
     return {**q, "options": [q["options"][i] for i in order], "answer": order.index(q["answer"])}
 
 
-def write(def_id: str, text: str, avoid: list[str] = (), tries: int = 3) -> list[dict]:
+def write(def_id: str, text: str, avoid: list[str] = (), tries: int = 3, course: str = db.COURSE) -> list[dict]:
     """One new set: CHOICE multiple-choice then OPEN open questions."""
     note = ("\n\nAlready asked (write different questions):\n" + "\n".join(f"- {a}" for a in avoid)
             if avoid else "")
     choice: list[dict] = []
     open_: list[dict] = []
     for _ in range(tries):
-        out = parse(generate.llm([{"role": "system", "content": PROMPT},
+        out = parse(generate.llm([{"role": "system", "content": prompts.prompt(PROMPT, course)},
                                   {"role": "user", "content": text + note}], format=SCHEMA))
         choice = (choice + [q for q in out.get("choice", []) if valid_choice(q)])[:CHOICE]
         open_ = (open_ + [q for q in out.get("open", []) if valid_open(q)])[:OPEN]
@@ -138,7 +137,8 @@ def write(def_id: str, text: str, avoid: list[str] = (), tries: int = 3) -> list
             + [{"type": "open", "question": q["question"], "answer": q["answer"]} for q in open_])
 
 
-def questions(def_id: str, text: str, new: bool = False, path: Path | None = None) -> tuple[int, list[dict]]:
+def questions(def_id: str, text: str, new: bool = False, path: Path | None = None,
+              course: str = db.COURSE) -> tuple[int, list[dict]]:
     """(set number, questions) of the newest set, writing one if there is none (or new).
     A newest set that came out empty (the model failed) is replaced, not kept."""
     path = path or CACHE
@@ -152,7 +152,7 @@ def questions(def_id: str, text: str, new: bool = False, path: Path | None = Non
             entry["sets"].pop()
         if new or not entry["sets"]:
             asked = [q["question"] for s in entry["sets"] for q in s]
-            entry["sets"].append(write(def_id, text, asked))
+            entry["sets"].append(write(def_id, text, asked, course=course))
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
         return len(entry["sets"]) - 1, entry["sets"][-1]
@@ -163,12 +163,12 @@ def get_set(def_id: str, n: int, path: Path | None = None) -> list[dict]:
     return cache[def_id]["sets"][n]
 
 
-def grade(definition: str, q: dict, answer: str) -> dict:
+def grade(definition: str, q: dict, answer: str, course: str = db.COURSE) -> dict:
     """{"verdict": correct | partly | wrong, "feedback": ...} for a free-text answer."""
     if not answer.strip():
         return {"verdict": "wrong", "feedback": "No answer given."}
     out = parse(generate.llm([
-        {"role": "system", "content": GRADE},
+        {"role": "system", "content": prompts.prompt(GRADE, course)},
         {"role": "user", "content": f"Material from the notes:\n{definition}\n\nQuestion: {q['question']}\n\n"
                                     f"Model answer: {q['answer']}\n\nStudent answer: {answer}"}],
         format=GRADE_SCHEMA))

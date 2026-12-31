@@ -34,7 +34,7 @@ def test_parse_keeps_latex_and_newlines():
 def test_sets_are_cached_and_new_adds_one_avoiding_old_questions(tmp_path, monkeypatch):
     calls = []
 
-    def fake(def_id, text, avoid=()):
+    def fake(def_id, text, avoid=(), course=""):
         calls.append((text, list(avoid)))
         return [{"type": "open", "question": f"q{len(calls)}", "answer": "a"}]
 
@@ -55,7 +55,7 @@ def test_empty_answer_is_wrong_without_a_model_call():
 
 def test_an_empty_set_is_replaced(tmp_path, monkeypatch):
     out = [[], [{"type": "open", "question": "q", "answer": "a"}]]
-    monkeypatch.setattr(quiz, "write", lambda d, t, avoid=(): out.pop(0))
+    monkeypatch.setattr(quiz, "write", lambda d, t, avoid=(), course="": out.pop(0))
     path = tmp_path / "quiz.json"
     assert quiz.questions("d", "text", path=path) == (0, [])
     assert quiz.questions("d", "text", path=path)[0] == 0  # retried in place, not set 1

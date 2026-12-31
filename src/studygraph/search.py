@@ -115,7 +115,7 @@ def main() -> None:
     ap.add_argument("--kind", action="append", dest="kinds", metavar="KIND",
                     help="only this chunk kind (repeatable), e.g. definition")
     ap.add_argument("--source", choices=["notes", "examples", "history"])
-    ap.add_argument("--course", default=db.COURSE)
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     args = ap.parse_args()
 
     with db.connect() as conn:

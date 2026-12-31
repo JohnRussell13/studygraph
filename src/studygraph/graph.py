@@ -218,16 +218,14 @@ def summaries(course: str = COURSE) -> list[dict]:
 
 # --- LLM names and summaries ---
 
-CHUNK_NAME = """You give titles to items from lecture notes on general relativity and
-differential geometry. Write a short title for the item below: 2 to 6 words, plain
+# {subject} is the course's (course.prompt)
+CHUNK_NAME = """You give titles to items from lecture notes on {subject}. Write a short title for the item below: 2 to 6 words, plain
 English, no LaTeX, no quotes, no item number. Output only the title."""
 
-SECTION_SUMMARY = """You summarise lecture notes on general relativity and differential
-geometry. Summarise the section below in 2 or 3 sentences: what it defines or proves and
+SECTION_SUMMARY = """You summarise lecture notes on {subject}. Summarise the section below in 2 or 3 sentences: what it defines or proves and
 what it is used for. Plain English, no LaTeX. Output only the summary."""
 
-CHAPTER_SUMMARY = """You summarise lecture notes on general relativity and differential
-geometry. From the chapter's motivation and its section summaries below, summarise the
+CHAPTER_SUMMARY = """You summarise lecture notes on {subject}. From the chapter's motivation and its section summaries below, summarise the
 chapter in 3 or 4 sentences: what it builds and why the notes need it. Plain English,
 no LaTeX. Output only the summary."""
 
@@ -260,8 +258,10 @@ def summarize(chunks_path: Path, model: str, course: str = COURSE, path: Path = 
     chunks = [c for line in chunks_path.open() if (c := json.loads(line)).get("source") != "history"]
     cache = json.loads(path.read_text()) if path.exists() else {}
     names, sections, chapters = (cache.setdefault(k, {}) for k in ("chunks", "sections", "chapters"))
+    from .course import prompt
+
     def ask(system: str, text: str) -> str:
-        msgs = [{"role": "system", "content": system}, {"role": "user", "content": text}]
+        msgs = [{"role": "system", "content": prompt(system, course)}, {"role": "user", "content": text}]
         try:
             return generate.llm(msgs, model)
         except Exception as e:  # Ollama restarts its runner when memory runs low: retry once
@@ -325,10 +325,10 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("load", help="data/chunks.jsonl -> Neo4j (full rebuild of the course)")
     p.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
-    p.add_argument("--course", default=COURSE)
+    p.add_argument("--course", default=COURSE, required=not COURSE)
     p = sub.add_parser("summarize", help="LLM chunk names + section/chapter summaries (cached)")
     p.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
-    p.add_argument("--course", default=COURSE)
+    p.add_argument("--course", default=COURSE, required=not COURSE)
     p.add_argument("--model", default=os.environ.get("SG_CHAT_MODEL", "qwen2.5:3b"))
     args = ap.parse_args()
     if args.cmd == "load":

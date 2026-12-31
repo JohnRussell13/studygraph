@@ -188,7 +188,7 @@ ANSWERS = {"refusal ok": refusal_ok, "similarity": similarity,
 AGENT = {"grader": grader, "retries": retries}
 
 
-def ragas_evaluators(conn, model: str) -> dict:
+def ragas_evaluators(conn, model: str, course: str) -> dict:
     """Ragas metrics wrapped as Phoenix evaluators (judge: local Ollama model)."""
     from openai import OpenAI
     from ragas.llms import llm_factory
@@ -198,7 +198,7 @@ def ragas_evaluators(conn, model: str) -> dict:
                       client=OpenAI(base_url="http://localhost:11434/v1", api_key="ollama"))
     faith, ctx_recall = Faithfulness(llm=llm), ContextRecall(llm=llm)
     def texts(output) -> list[str]:  # global answers carry their summaries as contexts
-        return output.get("contexts") or [c["text"] for c in generate.fetch(conn, output["chunk_ids"])]
+        return output.get("contexts") or [c["text"] for c in generate.fetch(conn, output["chunk_ids"], course)]
 
     def faithfulness(input, output, expected):
         if not _answered(output, expected):
@@ -220,8 +220,8 @@ def ragas_evaluators(conn, model: str) -> dict:
 # --- tasks ---
 
 
-def answer_task(conn, pipeline: str, mode: str, model: str):
-    graph = agent.build(conn, model, K, mode=mode) if pipeline == "agent" else None
+def answer_task(conn, pipeline: str, mode: str, model: str, course: str):
+    graph = agent.build(conn, model, K, mode=mode, course=course) if pipeline == "agent" else None
 
     def task(input) -> dict:
         generate.USAGE.update(calls=0, prompt_tokens=0, output_tokens=0)
@@ -231,11 +231,11 @@ def answer_task(conn, pipeline: str, mode: str, model: str):
 
     def run(input) -> dict:
         if pipeline == "global":  # chapter summaries instead of search; one LLM call
-            r = generate.answer_global(input["question"], model)
+            r = generate.answer_global(input["question"], model, course)
             return {"answer": r["answer"], "chunk_ids": r["retrieved"], "contexts": r["contexts"]}
         if graph is None:  # plain: one search, one LLM call; no chat history
-            ids = search.search(conn, input["question"], K, mode)
-            text = generate.generate_answer(input["question"], generate.fetch(conn, ids), model)
+            ids = search.search(conn, input["question"], K, mode, course=course)
+            text = generate.generate_answer(input["question"], generate.fetch(conn, ids, course), model, course)
             return {"answer": text, "chunk_ids": ids}
         steps, final = [], {}
         state = {"question": input["question"], "history": input.get("history") or []}
@@ -301,6 +301,7 @@ def main() -> None:
     ap.add_argument("--no-ragas", action="store_true", help="skip the Ragas LLM evaluators")
     ap.add_argument("--name", help="experiment name (default: from the settings)")
     ap.add_argument("--dry-run", action="store_true", help="one example, nothing saved")
+    ap.add_argument("--course", default=db.COURSE, required=not db.COURSE)
     args = ap.parse_args()
 
     from phoenix.client import Client  # lazy: only in the tracing uv group
@@ -313,18 +314,18 @@ def main() -> None:
         if args.what == "retrieval":
             ds = dataset(client, args.golden, splits=[args.split or "in_scope"])
             fn = search.MODES[args.mode]
-            task = lambda input: fn(conn, input["question"], args.candidates)[:DEPTH]  # noqa: E731
+            task = lambda input: fn(conn, input["question"], args.candidates, course=args.course)[:DEPTH]  # noqa: E731
             evaluators = retrieval_evaluators(args.k)
             name = f"{args.mode}-n{args.candidates}" + (f"-at{args.k}" if args.k != K else "")
             meta = {"mode": args.mode, "k": args.k, "candidates": args.candidates}
         else:
             ds = dataset(client, args.golden, splits=[args.split] if args.split else None)
-            task = answer_task(conn, args.pipeline, args.mode, args.model)
+            task = answer_task(conn, args.pipeline, args.mode, args.model, args.course)
             evaluators = dict(ANSWERS)
             if args.pipeline == "agent":
                 evaluators |= AGENT
             if not args.no_ragas:
-                evaluators |= ragas_evaluators(conn, args.model)
+                evaluators |= ragas_evaluators(conn, args.model, args.course)
             name = "global" if args.pipeline == "global" else f"{args.pipeline}-{args.mode}"
             golden = [e["output"]["answer"] for e in ds.examples if e["output"]["in_scope"]]
             floor = metrics.mean_pairwise_cosine(embed.embed_symmetric(golden))

@@ -13,7 +13,7 @@ def _run(monkeypatch, searches):
     results = iter(searches)
     monkeypatch.setattr(search, "search", lambda *a, **k: next(results))
     monkeypatch.setattr(generate, "fetch", lambda conn, ids, course: [{"id": i, "text": i} for i in ids])
-    monkeypatch.setattr(generate, "generate_answer", lambda q, chunks, model: "answer")
+    monkeypatch.setattr(generate, "generate_answer", lambda q, chunks, model, course: "answer")
     monkeypatch.setattr(generate, "build_prompt", lambda q, chunks: q)
 
     def llm(messages, model, **kw):
