@@ -90,7 +90,7 @@ def same_results(prev: list[str], new: list[str]) -> bool:
 
 
 def build(conn, model: str = generate.MODEL, top_k: int = 5, checkpointer=None,
-          mode: str = "hybrid"):
+          mode: str = "hybrid", course: str = db.COURSE):
     def condense(s: State) -> State:
         base = {"attempts": 0}
         if not s.get("history"):
@@ -103,11 +103,11 @@ def build(conn, model: str = generate.MODEL, top_k: int = 5, checkpointer=None,
         return {**base, "standalone": standalone, "query": standalone}
 
     def retrieve(s: State) -> State:
-        ids = search.search(conn, s["query"], top_k, mode)
+        ids = search.search(conn, s["query"], top_k, mode, course=course)
         return {"chunk_ids": pinned(s.get("pin"), ids, top_k)}
 
     def grade(s: State) -> State:
-        chunks = generate.fetch(conn, s["chunk_ids"])
+        chunks = generate.fetch(conn, s["chunk_ids"], course)
         verdict = json.loads(generate.llm([
             {"role": "system", "content": GRADE},
             {"role": "user", "content": generate.build_prompt(s["standalone"], chunks)},
@@ -122,7 +122,7 @@ def build(conn, model: str = generate.MODEL, top_k: int = 5, checkpointer=None,
         return {"query": query, "attempts": s["attempts"] + 1, "prev_ids": s["chunk_ids"]}
 
     def answer(s: State) -> State:
-        text = generate.generate_answer(s["standalone"], generate.fetch(conn, s["chunk_ids"]), model)
+        text = generate.generate_answer(s["standalone"], generate.fetch(conn, s["chunk_ids"], course), model)
         return {"answer": text, "history": [{"q": s["standalone"], "a": text}]}
 
     def after_retrieve(s: State) -> str:
@@ -154,11 +154,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Chat with the GR notes (empty line or Ctrl-D quits).")
     ap.add_argument("--model", default=generate.MODEL)
     ap.add_argument("-k", "--top-k", type=int, default=5)
+    ap.add_argument("--course", default=db.COURSE)
     args = ap.parse_args()
 
     tracing.setup()
     with db.connect() as conn:
-        graph = build(conn, args.model, args.top_k, checkpointer=InMemorySaver())
+        graph = build(conn, args.model, args.top_k, checkpointer=InMemorySaver(),
+                      course=args.course)
         config = {"configurable": {"thread_id": str(uuid.uuid4())}}
         while True:
             try:

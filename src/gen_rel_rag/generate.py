@@ -37,9 +37,9 @@ def cited_ids(answer: str, allowed: list[str]) -> list[str]:
     return list(dict.fromkeys(f for f in found if f in allowed))
 
 
-def fetch(conn, ids: list[str]) -> list[dict]:
+def fetch(conn, ids: list[str], course: str = db.COURSE) -> list[dict]:
     rows = conn.execute(
-        "SELECT id, kind, text FROM chunks WHERE id = ANY(%s)", (ids,)
+        "SELECT id, kind, text FROM chunks WHERE course = %s AND id = ANY(%s)", (course, ids)
     ).fetchall()
     by_id = {r[0]: {"id": r[0], "kind": r[1], "text": r[2]} for r in rows}
     return [by_id[i] for i in ids]  # keep retrieval order
@@ -98,11 +98,12 @@ def is_refusal(text: str) -> bool:
     return text.startswith(NOT_FOUND.rstrip("."))
 
 
-def answer(conn, question: str, top_k: int = 5, model: str = MODEL, **search_kw) -> dict:
+def answer(conn, question: str, top_k: int = 5, model: str = MODEL, course: str = db.COURSE,
+           **search_kw) -> dict:
     t0 = time.perf_counter()
-    ids = search.search(conn, question, top_k, **search_kw)
+    ids = search.search(conn, question, top_k, course=course, **search_kw)
     t1 = time.perf_counter()
-    text = generate_answer(question, fetch(conn, ids), model)
+    text = generate_answer(question, fetch(conn, ids, course), model)
     t2 = time.perf_counter()
     return {
         "question": question,
@@ -116,14 +117,14 @@ def answer(conn, question: str, top_k: int = 5, model: str = MODEL, **search_kw)
     }
 
 
-def answer_global(question: str, model: str = MODEL) -> dict:
+def answer_global(question: str, model: str = MODEL, course: str = db.COURSE) -> dict:
     """--global: answer a broad question from the chapter summaries (term graph), not
     from searched chunks. GraphRAG map-reduces over its summaries because they do not
     fit one prompt; these notes' 17 chapter summaries do, so one call suffices."""
     from . import graph  # lazy: needs the Neo4j container
 
     t0 = time.perf_counter()
-    sources = graph.summaries()
+    sources = graph.summaries(course)
     text = generate_answer(question, sources, model)
     ids = [s["id"] for s in sources]
     return {"question": question, "answer": text, "not_found": is_refusal(text),
@@ -138,7 +139,8 @@ def main() -> None:
     ap.add_argument("-k", "--top-k", type=int, default=5)
     ap.add_argument("-m", "--mode", choices=search.MODES, default="hybrid")
     ap.add_argument("--kind", action="append", dest="kinds", metavar="KIND")
-    ap.add_argument("--source", choices=["notes", "examples"])
+    ap.add_argument("--source", choices=["notes", "examples", "history"])
+    ap.add_argument("--course", default=db.COURSE)
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--global", dest="scope_global", action="store_true",
                     help="broad question: answer from the chapter summaries, not from search")
@@ -149,8 +151,8 @@ def main() -> None:
     # together, with the LLM span from llm() nested under it.
     root = _tracer.start_as_current_span("grr-ask") if _tracer else contextlib.nullcontext()
     with db.connect() as conn, root as span:
-        r = (answer_global(args.question, args.model) if args.scope_global else
-             answer(conn, args.question, args.top_k, args.model,
+        r = (answer_global(args.question, args.model, args.course) if args.scope_global else
+             answer(conn, args.question, args.top_k, args.model, args.course,
                     mode=args.mode, kinds=args.kinds, source=args.source))
         if span is not None and span.is_recording():
             span.set_attribute("openinference.span.kind", "CHAIN")

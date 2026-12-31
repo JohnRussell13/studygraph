@@ -25,7 +25,7 @@ MIN_PROSE_CHARS = 200
 @dataclass
 class Chunk:
     id: str
-    source: str            # "notes" or "examples"
+    source: str            # "notes", "examples" or "history"
     file: str
     kind: str              # definition, theorem, intuition, exm, why, prose, ...
     chapter: str
@@ -160,7 +160,8 @@ def terms(latex: str) -> tuple[list[str], list[str]]:
 
 def chunk_file(path: Path, root: Path) -> list[Chunk]:
     raw = strip_comments(path.read_text())
-    source = "examples" if "examples" in path.parts else "notes"
+    top = path.relative_to(root).parts[0].removesuffix(".tex")
+    source = top if top in ("examples", "history") else "notes"
     rel = str(path.relative_to(root))
     chunks: list[Chunk] = []
     chapter = section = ""
@@ -228,14 +229,17 @@ def chunk_file(path: Path, root: Path) -> list[Chunk]:
 
 
 def corpus_files(root: Path, include_proofs: bool = False) -> list[Path]:
-    files = sorted((root / "notes").glob("*.tex")) + sorted((root / "examples").glob("ex*.tex"))
+    """notes/*.tex, examples/ex*.tex and, if there, history.tex (for why/how questions:
+    searched like the rest but kept out of the term graph)."""
+    files = (sorted((root / "notes").glob("*.tex")) + sorted((root / "examples").glob("ex*.tex"))
+             + sorted(root.glob("history.tex")))
     skip = {"references.tex"} | (set() if include_proofs else {"appendix-proofs.tex"})
     return [f for f in files if f.name not in skip]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("root", type=Path, help="folder with notes/ and examples/")
+    ap.add_argument("root", type=Path, help="folder with notes/, examples/ (and history.tex)")
     ap.add_argument("-o", "--out", type=Path, default=Path("data/chunks.jsonl"))
     ap.add_argument("--include-proofs", action="store_true")
     args = ap.parse_args()

@@ -12,7 +12,7 @@ def _run(monkeypatch, searches):
     """Run the graph with fake search results and an LLM grader that always says no."""
     results = iter(searches)
     monkeypatch.setattr(search, "search", lambda *a, **k: next(results))
-    monkeypatch.setattr(generate, "fetch", lambda conn, ids: [{"id": i, "text": i} for i in ids])
+    monkeypatch.setattr(generate, "fetch", lambda conn, ids, course: [{"id": i, "text": i} for i in ids])
     monkeypatch.setattr(generate, "generate_answer", lambda q, chunks, model: "answer")
     monkeypatch.setattr(generate, "build_prompt", lambda q, chunks: q)
 

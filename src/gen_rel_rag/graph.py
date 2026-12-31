@@ -4,6 +4,9 @@
     uv run grr-graph load               # data/chunks.jsonl -> Neo4j (full rebuild)
     uv run grr-graph summarize          # LLM: chunk names, section and chapter summaries
 
+Every node carries `course` (one graph per course, side by side in one database);
+load rebuilds only its course. The history chunks are not part of the graph.
+
 Model (Cypher notation):
 
     (:Chunk {id, name, kind, title, chapter, order, defines})-[:DEFINES]->(:Term {name, chapter})
@@ -47,7 +50,10 @@ import os
 import time
 from pathlib import Path
 
+from .db import COURSE
+
 URI = os.environ.get("GRR_NEO4J_URI", "bolt://localhost:7687")
+CACHE = Path("data/graph_llm.json")  # LLM text; grr-course keeps one per course
 AUTH = ("neo4j", os.environ.get("GRR_NEO4J_PASSWORD", "grr-graph"))  # compose.yaml, local only
 
 
@@ -97,7 +103,8 @@ def chunk_names(chunks: list[dict]) -> dict[str, str]:
 
 
 def graph_rows(chunks: list[dict]) -> dict[str, list[dict]]:
-    """Nodes and edges to load, from chunks with defines/uses."""
+    """Nodes and edges to load, from chunks with defines/uses (history left out)."""
+    chunks = [c for c in chunks if c.get("source") != "history"]
     names = chunk_names(chunks)
     defined_in = {k: c for c in chunks for k in c["defines"]}
     term_uses = {(a, b) for c in chunks for a in c["defines"] for b in c["uses"]}
@@ -132,79 +139,84 @@ def structure(chunks: list[dict]) -> dict[str, list[dict]]:
     }
 
 
-# (query, which rows it gets). Plain CREATE is fine: the first query wipes the graph.
+# (query, which rows it gets). Every query runs with $course; plain CREATE is fine
+# because the first query wipes the course's graph (and untagged nodes from before courses).
 LOAD = [
-    ("MATCH (n) DETACH DELETE n", None),
+    ("MATCH (n) WHERE n.course = $course OR n.course IS NULL DETACH DELETE n", None),
     ("DROP CONSTRAINT term_key IF EXISTS", None),
-    ("CREATE CONSTRAINT term_name IF NOT EXISTS FOR (t:Term) REQUIRE t.name IS UNIQUE", None),
-    ("CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (c:Chunk) REQUIRE c.id IS UNIQUE", None),
-    ("UNWIND $rows AS r CREATE (:Chunk {id: r.id, name: r.name, kind: r.kind, title: r.title, "
-     "chapter: r.chapter, order: r.order, defines: r.defines})", "chunks"),
-    ("UNWIND $rows AS r CREATE (:Term {name: r.name, chapter: r.chapter})", "terms"),
-    ("UNWIND $rows AS r MATCH (c:Chunk {id: r.chunk}), (t:Term {name: r.term}) "
-     "CREATE (c)-[:DEFINES]->(t)", "defines"),
-    ("UNWIND $rows AS r MATCH (c:Chunk {id: r.chunk}), (t:Term {name: r.term}) "
-     "CREATE (c)-[:USES]->(t)", "uses"),
-    ("UNWIND $rows AS r MATCH (a:Term {name: r.a}), (b:Term {name: r.b}) "
-     "CREATE (a)-[:USES]->(b)", "term_uses"),
-    ("UNWIND $rows AS r CREATE (:Chapter {name: r.name, order: r.order})", "chapters"),
-    ("UNWIND $rows AS r MATCH (ch:Chapter {name: r.chapter}) "
-     "CREATE (ch)-[:HAS]->(:Section {name: r.name, chapter: r.chapter, order: r.order})", "sections"),
-    ("UNWIND $rows AS r MATCH (t:Term {name: r.term}) "
-     "OPTIONAL MATCH (se:Section {chapter: r.chapter, name: r.section}) "
-     "MATCH (ch:Chapter {name: r.chapter}) "
+    ("DROP CONSTRAINT term_name IF EXISTS", None),
+    ("DROP CONSTRAINT chunk_id IF EXISTS", None),
+    ("CREATE CONSTRAINT course_term IF NOT EXISTS FOR (t:Term) REQUIRE (t.course, t.name) IS UNIQUE", None),
+    ("CREATE CONSTRAINT course_chunk IF NOT EXISTS FOR (c:Chunk) REQUIRE (c.course, c.id) IS UNIQUE", None),
+    ("UNWIND $rows AS r CREATE (:Chunk {course: $course, id: r.id, name: r.name, kind: r.kind, "
+     "title: r.title, chapter: r.chapter, order: r.order, defines: r.defines})", "chunks"),
+    ("UNWIND $rows AS r CREATE (:Term {course: $course, name: r.name, chapter: r.chapter})", "terms"),
+    ("UNWIND $rows AS r MATCH (c:Chunk {course: $course, id: r.chunk}), "
+     "(t:Term {course: $course, name: r.term}) CREATE (c)-[:DEFINES]->(t)", "defines"),
+    ("UNWIND $rows AS r MATCH (c:Chunk {course: $course, id: r.chunk}), "
+     "(t:Term {course: $course, name: r.term}) CREATE (c)-[:USES]->(t)", "uses"),
+    ("UNWIND $rows AS r MATCH (a:Term {course: $course, name: r.a}), "
+     "(b:Term {course: $course, name: r.b}) CREATE (a)-[:USES]->(b)", "term_uses"),
+    ("UNWIND $rows AS r CREATE (:Chapter {course: $course, name: r.name, order: r.order})", "chapters"),
+    ("UNWIND $rows AS r MATCH (ch:Chapter {course: $course, name: r.chapter}) "
+     "CREATE (ch)-[:HAS]->(:Section {course: $course, name: r.name, chapter: r.chapter, "
+     "order: r.order})", "sections"),
+    ("UNWIND $rows AS r MATCH (t:Term {course: $course, name: r.term}) "
+     "OPTIONAL MATCH (se:Section {course: $course, chapter: r.chapter, name: r.section}) "
+     "MATCH (ch:Chapter {course: $course, name: r.chapter}) "
      "WITH t, coalesce(se, ch) AS parent CREATE (parent)-[:HAS]->(t)", "term_parents"),
-    ("MATCH (ca:Chapter)-[:HAS*1..2]->(:Term)-[:USES]->(:Term)<-[:HAS*1..2]-(cb:Chapter) "
+    # derived links: HAS and USES stay inside one course, so only the start needs the tag
+    ("MATCH (ca:Chapter {course: $course})-[:HAS*1..2]->(:Term)-[:USES]->(:Term)"
+     "<-[:HAS*1..2]-(cb:Chapter) "
      "WHERE ca <> cb WITH ca, cb, count(*) AS n CREATE (ca)-[:USES {links: n}]->(cb)", None),
-    ("MATCH (sa:Section)-[:HAS]->(:Term)-[:USES]->(:Term)<-[:HAS]-(sb:Section) "
+    ("MATCH (sa:Section {course: $course})-[:HAS]->(:Term)-[:USES]->(:Term)<-[:HAS]-(sb:Section) "
      "WHERE sa <> sb WITH sa, sb, count(*) AS n CREATE (sa)-[:USES {links: n}]->(sb)", None),
-    ("MATCH (a:Chapter), (b:Chapter {order: a.order + 1}) CREATE (a)-[:NEXT]->(b)", None),
+    ("MATCH (a:Chapter {course: $course}), (b:Chapter {course: $course, order: a.order + 1}) "
+     "CREATE (a)-[:NEXT]->(b)", None),
 ]
 
 
-def load(chunks_path: Path) -> None:
+def load(chunks_path: Path, course: str = COURSE, cache: Path = CACHE) -> None:
     rows = graph_rows([json.loads(line) for line in chunks_path.open()])
     with driver() as d:
         for query, key in LOAD:
-            d.execute_query(query, {"rows": rows[key]} if key else {})
-    print(f"loaded {len(rows['terms'])} terms, {len(rows['chunks'])} chunks, "
+            d.execute_query(query, {"course": course, **({"rows": rows[key]} if key else {})})
+    print(f"loaded {course}: {len(rows['terms'])} terms, {len(rows['chunks'])} chunks, "
           f"{len(rows['defines'])} DEFINES, {len(rows['uses'])} chunk USES, "
           f"{len(rows['term_uses'])} term USES into {URI}")
-    if CACHE.exists():
-        apply_llm(json.loads(CACHE.read_text()))
+    if cache.exists():
+        apply_llm(json.loads(cache.read_text()), course)
 
 
 # --- graph in retrieval ---
 
-def expand(ids: list[str], extra: int = 3) -> list[str]:
+def expand(ids: list[str], extra: int = 3, course: str = COURSE) -> list[str]:
     """Definitions of the terms the given chunks use, not already among them: the ones
     used by most of the chunks first, then by the best-ranked chunk."""
     recs = shared_driver().execute_query(
         "UNWIND range(0, size($ids) - 1) AS rank "
-        "MATCH (c:Chunk {id: $ids[rank]})-[:USES]->(:Term)<-[:DEFINES]-(d:Chunk) "
+        "MATCH (c:Chunk {course: $course, id: $ids[rank]})-[:USES]->(:Term)<-[:DEFINES]-(d:Chunk) "
         "WHERE NOT d.id IN $ids "
         "WITH d, count(DISTINCT c) AS used_by, min(rank) AS first "
         "RETURN d.id AS id ORDER BY used_by DESC, first, id LIMIT $extra",
-        {"ids": ids, "extra": extra}).records
+        {"ids": ids, "extra": extra, "course": course}).records
     return [r["id"] for r in recs]
 
 
-def summaries() -> list[dict]:
+def summaries(course: str = COURSE) -> list[dict]:
     """One source per chapter, in reading order: its LLM summary and its sections.
     Shaped like chunks (id, kind, text), so the normal answer prompt can use them."""
     recs = shared_driver().execute_query(
-        "MATCH (c:Chapter) WHERE c.summary IS NOT NULL "
+        "MATCH (c:Chapter {course: $course}) WHERE c.summary IS NOT NULL "
         "OPTIONAL MATCH (c)-[:HAS]->(s:Section) WITH c, s ORDER BY s.order "
         "WITH c, collect(s.name) AS sections ORDER BY c.order "
-        "RETURN c.name AS name, c.summary AS summary, sections").records
+        "RETURN c.name AS name, c.summary AS summary, sections", {"course": course}).records
     return [{"id": f"chapter:{r['name']}", "kind": "chapter summary",
              "text": r["summary"] + ("\nSections: " + "; ".join(r["sections"]) if r["sections"] else "")}
             for r in recs]
 
 
 # --- LLM names and summaries ---
-
-CACHE = Path("data/graph_llm.json")
 
 CHUNK_NAME = """You give titles to items from lecture notes on general relativity and
 differential geometry. Write a short title for the item below: 2 to 6 words, plain
@@ -242,11 +254,11 @@ def _cached(cache: dict, key: str, source: str, make) -> str:
     return cache[key]["text"]
 
 
-def summarize(chunks_path: Path, model: str) -> dict:
+def summarize(chunks_path: Path, model: str, course: str = COURSE, path: Path = CACHE) -> dict:
     from . import generate
 
-    chunks = [json.loads(line) for line in chunks_path.open()]
-    cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    chunks = [c for line in chunks_path.open() if (c := json.loads(line)).get("source") != "history"]
+    cache = json.loads(path.read_text()) if path.exists() else {}
     names, sections, chapters = (cache.setdefault(k, {}) for k in ("chunks", "sections", "chapters"))
     def ask(system: str, text: str) -> str:
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": text}]
@@ -258,7 +270,7 @@ def summarize(chunks_path: Path, model: str) -> dict:
             return generate.llm(msgs, model)
 
     def save():
-        CACHE.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+        path.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
 
     todo = [c for c in chunks if (c["defines"] or c["uses"])
             and not c["defines"] and not (c["title"] and c["title"] != "Aside")]
@@ -290,36 +302,39 @@ def summarize(chunks_path: Path, model: str) -> dict:
         _cached(chapters, chapter, source, lambda: _plain(ask(CHAPTER_SUMMARY, source)))
         save()
     print(f"  chapter summaries {len(chapters)}", flush=True)
-    apply_llm(cache)
+    apply_llm(cache, course)
     return cache
 
 
-def apply_llm(cache: dict) -> None:
-    """Write cached LLM names and summaries onto the graph's nodes."""
+def apply_llm(cache: dict, course: str = COURSE) -> None:
+    """Write cached LLM names and summaries onto the course's graph nodes."""
     rows = lambda part: [{"key": k, "text": v["text"]} for k, v in cache.get(part, {}).items()]  # noqa: E731
     with driver() as d:
-        d.execute_query("UNWIND $rows AS r MATCH (c:Chunk {id: r.key}) SET c.name = r.text",
-                        {"rows": rows("chunks")})
-        d.execute_query("UNWIND $rows AS r MATCH (s:Section) WHERE s.chapter + ' / ' + s.name = r.key "
-                        "SET s.summary = r.text", {"rows": rows("sections")})
-        d.execute_query("UNWIND $rows AS r MATCH (c:Chapter {name: r.key}) SET c.summary = r.text",
-                        {"rows": rows("chapters")})
+        d.execute_query("UNWIND $rows AS r MATCH (c:Chunk {course: $course, id: r.key}) "
+                        "SET c.name = r.text", {"rows": rows("chunks"), "course": course})
+        d.execute_query("UNWIND $rows AS r MATCH (s:Section {course: $course}) "
+                        "WHERE s.chapter + ' / ' + s.name = r.key "
+                        "SET s.summary = r.text", {"rows": rows("sections"), "course": course})
+        d.execute_query("UNWIND $rows AS r MATCH (c:Chapter {course: $course, name: r.key}) "
+                        "SET c.summary = r.text", {"rows": rows("chapters"), "course": course})
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("load", help="data/chunks.jsonl -> Neo4j (full rebuild)")
+    p = sub.add_parser("load", help="data/chunks.jsonl -> Neo4j (full rebuild of the course)")
     p.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
+    p.add_argument("--course", default=COURSE)
     p = sub.add_parser("summarize", help="LLM chunk names + section/chapter summaries (cached)")
     p.add_argument("chunks", nargs="?", default="data/chunks.jsonl", type=Path)
+    p.add_argument("--course", default=COURSE)
     p.add_argument("--model", default=os.environ.get("GRR_CHAT_MODEL", "qwen2.5:3b"))
     args = ap.parse_args()
     if args.cmd == "load":
-        load(args.chunks)
+        load(args.chunks, args.course)
     elif args.cmd == "summarize":
-        summarize(args.chunks, args.model)
+        summarize(args.chunks, args.model, args.course)
 
 
 if __name__ == "__main__":
