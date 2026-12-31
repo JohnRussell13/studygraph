@@ -9,8 +9,50 @@ It grew out of [gen-rel-rag](https://github.com/JohnRussell13/gen-rel-rag), the 
 and evaluation suite it is built on; that repository keeps the RAG and evals part on its own.
 The first notes it was built for are on general relativity and its mathematical foundations.
 
-The notes themselves are a personal study pack and are not part of this repository; the code runs
-on any LaTeX notes with the same structure.
+Bring your own notes, on any subject: physics, geography, chemistry, linguistics, history. They
+need to be LaTeX with the structure described in [Your notes](#your-notes). No notes ship with
+this repository; your courses live in a gitignored `courses/` folder.
+
+## Quick start
+
+Needs Docker, [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
+
+```bash
+ollama pull nomic-embed-text && ollama pull qwen2.5:3b
+uv sync
+mkdir -p courses/my-course        # put your PDFs and one .zip of their LaTeX source here
+uv run sg-app                     # http://localhost:8000
+```
+
+`sg-app` starts Postgres and Neo4j in Docker, builds every new or changed course in the
+background (unzip, chunk, embed, term graph, LLM summaries) and serves the app. The front page
+lists your courses; a course opens once it is built. The first build is the slow part: about
+half an hour for 300 chunks on a 4-core CPU without a GPU, mostly the LLM writing summaries.
+Later starts skip courses whose zip has not changed.
+
+## Your notes
+
+One folder per course in `courses/`, holding your PDFs (not read, kept for you) and **one zip**
+of the LaTeX source. Inside the zip (a single top folder is fine):
+
+| Path | What the app reads |
+|---|---|
+| `notes/*.tex` | The notes: `\chapter`, `\section`, and numbered environments `definition`, `theorem`, `proposition`, `lemma`, `corollary`, `postulate`, `remark`, plus `intuition` boxes (explain the item before them) and a `\why{...}` box per chapter. Terms are marked where they are defined, `\defterm{key}{text}`, and where they are used later, `\useterm{key}{text}`: these marks are the knowledge map and the prerequisite graph. |
+| `examples/ex*.tex` | Worked examples, `\begin{exm}{kind}{label,label}{title}`, linked to the items they illustrate. The quizzes are written from them. |
+| `history.tex` | Optional: the story of the subject. Searched by the chat for why/how questions, kept out of the graph. Each `\paragraph` is one chunk. |
+| `preamble.tex`, `macros.tex` | Their `\newcommand` and `\DeclareMathOperator` math macros are given to KaTeX, so formulas render with your notation. |
+
+An optional `courses/<name>/course.toml` names the course and tunes the prompts, which say
+"lecture notes on {subject}":
+
+```toml
+title = "Galois theory"
+subject = "Galois theory and the solvability of polynomial equations"
+terms = "the precise mathematical terms"          # what rewritten search queries should use
+[rewrite_example]                                  # one example for the query rewriter
+question = "why can't the quintic be solved like the quartic?"
+query = "solvable group radical extension Abel-Ruffini theorem"
+```
 
 ![Architecture](docs/architecture.png)
 
@@ -18,6 +60,8 @@ on any LaTeX notes with the same structure.
 boxes are what scale (many users, many documents) would add.*
 
 ## How it works
+
+Numbers in this and the following sections are for the first course, notes on general relativity.
 
 | Stage | What | Code |
 |---|---|---|
@@ -35,14 +79,14 @@ boxes are what scale (many users, many documents) would add.*
 
 ## Learning app
 
-`sg-api` also serves a small learning app at `/learn` (FastAPI + Jinja templates + htmx, math
-rendered by KaTeX with the notes' own macros parsed from the LaTeX preamble). The unit of
+The app (FastAPI + Jinja templates + htmx, math rendered by KaTeX with the notes' own macros)
+starts at a front page listing the courses; each course's pages are under `/learn/<course>/`. The unit of
 learning is a **definition box**: terms defined together (subspace and product topology) are
 learned together, so the 228 terms become 120 entries.
 
 | View | What it does |
 |---|---|
-| Learn | Knowledge map (chapter → section → definition, in reading order) and a card per definition: the definition, the notes' intuition box, what it needs and what it unlocks, worked examples. Each definition is *known*, *ready* (everything it needs is known) or *locked*; progress lives in a local SQLite file. |
+| Learn | Knowledge map (chapter → section → definition, in reading order) and a card per definition: the definition, the notes' intuition box, what it needs and what it unlocks, worked examples. Each definition is *known*, *ready* (everything it needs is known) or *locked*; progress lives in a SQLite file per course. |
 | Chat | "Ask the notes" next to the card: the RAG agent with the open definition pinned as its first source. One LangGraph thread per card, so follow-ups work. |
 | Quiz | Per definition, 1 multiple-choice and 2 free-text questions, written by the local model from the definition, its intuition box and its worked examples. Free-text answers are graded by the model against the same material (correct / partly / wrong, with feedback). 2 correct answers mark the definition known. "New questions" writes another set, avoiding earlier ones. |
 | Graph | Every definition and what it needs (vis-network), coloured by status, filtered by chapter or section. Left-to-right layout (column = longest chain of prerequisites) or a free network. |
@@ -50,7 +94,7 @@ learned together, so the 228 terms become 120 entries.
 How the pieces are built:
 
 - **Prerequisites come from the term graph.** Definition A needs B when one of A's terms uses one
-  of B's. For these notes the result is a DAG: all 342 arrows point back in the notes. Other notes
+  of B's. For the general relativity notes the result is a DAG: all 342 arrows point back in the notes. Other notes
   might have cycles, so on load each cycle is broken at its most forward-pointing arrow. That arrow
   stays in Neo4j (graph RAG still sees it) and is drawn dashed in the app, but does not lock
   anything.
@@ -157,22 +201,21 @@ noise of 35 questions). The similarity floor (mean similarity between unrelated 
 - **Incomplete gold labels look like grader errors.** A "false positive" turned out to be a
   correct chunk missing from the gold list, which is why the golden set lists every answering chunk.
 
-## Run it
+## Command line
 
-Needs Docker, [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
+The app is all most people need. The command-line tools work on one course at a time: pass
+`--course <name>` or set `SG_COURSE`. Examples below use the general relativity course.
 
 ```bash
-docker compose up -d                          # Postgres 17 + pgvector on localhost:5432
-ollama pull nomic-embed-text && ollama pull qwen2.5:3b
-uv sync
-
-uv run sg-chunk path/to/notes -o data/chunks.jsonl   # folder with notes/ and examples/
-uv run sg-ingest data/chunks.jsonl                    # embed + load (full rebuild)
+docker compose up -d                                  # Postgres + pgvector, Neo4j
+uv run sg-course list                                 # courses and whether they are built
+uv run sg-course build gen-rel                        # unzip, chunk, embed, graph, summaries
+export SG_COURSE=gen-rel
 
 uv run sg-search "What is a Killing vector field?"    # top chunks
 uv run sg-ask "What is a Killing vector field?"       # one answer with citations
 uv run sg-chat                                        # multi-turn agent
-uv run sg-api                                         # http://localhost:8000/docs
+uv run sg-api                                         # the app without building; API at /docs
 ```
 
 Traces and experiments (Phoenix UI at http://localhost:6006):
@@ -186,30 +229,24 @@ uv run --group tracing --group ragas sg-exp answers --pipeline agent
 uv run --group tracing sg-exp summary                 # the table above
 ```
 
-Term graph (Neo4j Browser at http://localhost:7474, user `neo4j`, password `sg-graph`):
+Term graph (Neo4j Browser at http://localhost:7474, user `neo4j`, password `sg-graph`; every node
+carries its `course`):
 
 ```bash
-docker compose up -d graph
-uv run sg-graph load                                  # data/chunks.jsonl -> Neo4j
-```
-
-```bash
-uv run sg-graph summarize                             # LLM names + summaries, cached
 uv run sg-ask -m graph "What is a gauge potential?"   # + definitions of used terms
 uv run sg-ask --global "Which physics topics do the notes cover?"
 ```
 
 ```cypher
-MATCH (c:Chapter) RETURN c ORDER BY c.order            // double-click to drill down
-MATCH p = (:Chapter)-[:USES]->(:Chapter) RETURN p      // which chapter builds on which
-MATCH p = (:Term {name: 'geodesic'})-[:USES*]->(:Term) RETURN p   // all prerequisites
+MATCH (c:Chapter {course: 'gen-rel'}) RETURN c ORDER BY c.order    // double-click to drill down
+MATCH p = (:Chapter {course: 'gen-rel'})-[:USES]->(:Chapter) RETURN p   // which chapter builds on which
+MATCH p = (:Term {course: 'gen-rel', name: 'geodesic'})-[:USES*]->(:Term) RETURN p   // prerequisites
 ```
 
-Learning app (needs Postgres and Neo4j loaded as above):
+Flagged quiz questions, judged by a (stronger) model as a Phoenix experiment:
 
 ```bash
-uv run sg-api                                         # http://localhost:8000/learn
-uv run --group tracing sg-quiz-review                 # judge flagged questions (--model M)
+uv run --group tracing sg-quiz-review                 # --model M
 ```
 
 The reranker needs `--group rerank` (fastembed, about 1 GB model download on first use).
@@ -225,6 +262,7 @@ src/studygraph/
   tracing.py                            Phoenix / OpenTelemetry
   experiments.py metrics.py             evals: Phoenix experiments, metric formulas
   graph.py                              term graph in Neo4j
+  course.py                             courses/: build status, sg-course, prompt subject
   learn.py quiz.py quiz_review.py       learning app: pages, quizzes, flag review
   templates/ static/                    its Jinja templates and CSS
 tests/                                  unit tests (no database or model needed)
