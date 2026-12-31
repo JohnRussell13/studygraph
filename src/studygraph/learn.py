@@ -23,6 +23,7 @@ import json
 import re
 import sqlite3
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from functools import cache
 from pathlib import Path
@@ -330,6 +331,7 @@ def learn(request: Request, cname: str, name: str | None = None) -> HTMLResponse
     status = _status(c, defs)
     with db.connect() as conn:
         card_ = card(conn, c.name, d, defs, status, term)
+    prefetch_quiz(c, d)
     ready = sorted((x for x in defs.values() if status[x["id"]] == "ready"), key=lambda x: x["order"])
     ctx = {"term": card_, **_page(c), "view": "learn", "tree": tree(defs, status),
            "progress": _progress_bar(status),
@@ -394,6 +396,23 @@ def _material(name: str, d: dict) -> str:
     parts += [f"INTUITION (from the notes)\n{t}" for k, t in linked if k == "intuition"][:1]
     parts += [f"EXAMPLE (from the notes)\n{t[:EXAMPLE_CHARS]}" for k, t in linked if k == "exm"][:EXAMPLES]
     return "\n\n".join(parts)
+
+
+# Opening a card starts writing its quiz in the background, so the quiz is usually
+# ready by the time it is opened. One writer at a time; a card you have already left
+# is skipped, so clicking through the map does not queue up quizzes.
+_writer = ThreadPoolExecutor(max_workers=1)
+_opened: dict[str, str] = {}  # course -> the definition whose card was opened last
+
+
+def prefetch_quiz(c: course.Course, d: dict) -> None:
+    _opened[c.name] = d["id"]
+
+    def write() -> None:
+        if _opened.get(c.name) == d["id"]:
+            quiz.questions(d["id"], _material(c.name, d), path=c.quiz, course=c.name)
+
+    _writer.submit(write)
 
 
 @router.get("/learn/{cname}/quiz/{name}", response_class=HTMLResponse)
