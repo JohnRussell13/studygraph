@@ -158,10 +158,30 @@ def terms(latex: str) -> tuple[list[str], list[str]]:
     return defines, uses
 
 
+ITM = re.compile(r"\\itm\{([^}]*)\}")
+
+
+def history_body(raw: str) -> str:
+    """history.tex is a standalone document: keep the text between \\begin{document} and
+    \\end{document}, without the bibliography, citations and front-matter commands.
+    \\itm{label} ("Item ... of the notes") stays: chunk_file turns it into refs."""
+    m = re.search(r"\\begin\{document\}(.*?)(\\end\{document\}|$)", raw, re.S)
+    s = m.group(1) if m else raw
+    s = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "", s, flags=re.S)
+    s = re.sub(r"\\(maketitle|tableofcontents|mainmatter|frontmatter|smallskip|small|par)\b", "", s)
+    s = replace_cmd(s, "addcontentsline", lambda a, b, c: "")
+    s = replace_cmd(s, "cite", lambda k: "")
+    s = replace_cmd(s, "folk", lambda t: "Folklore: " + t)
+    s = replace_cmd(s, "textsc", lambda t: t)
+    return s
+
+
 def chunk_file(path: Path, root: Path) -> list[Chunk]:
     raw = strip_comments(path.read_text())
     top = path.relative_to(root).parts[0].removesuffix(".tex")
     source = top if top in ("examples", "history") else "notes"
+    if source == "history":
+        raw = history_body(raw)
     rel = str(path.relative_to(root))
     chunks: list[Chunk] = []
     chapter = section = ""
@@ -175,11 +195,17 @@ def chunk_file(path: Path, root: Path) -> list[Chunk]:
             n += 1
             latex = "\n".join(prose).strip()
             d, u = terms(latex)
-            chunks.append(Chunk(f"{rel}#p{n}", source, rel, "prose", chapter, section, "",
+            refs = ITM.findall(latex)              # history: the notes' items it points to
+            if refs:
+                text = clean(ITM.sub("an item of the notes", "\n".join(prose)))
+            chunks.append(Chunk(f"{rel}#p{n}", source, rel, "prose", chapter, section,
+                                section if source == "history" else "", refs=refs,
                                 defines=d, uses=u, latex=latex, text=text))
         prose = []
 
-    token = re.compile(r"\\(chapter|section|subsection)\*?\{|\\why\{|\\begin\{(" +
+    # history has no items, just chapters of prose: each \paragraph{...} is a chunk
+    headings = "chapter|section|subsection" + ("|paragraph" if source == "history" else "")
+    token = re.compile(r"\\(" + headings + r")\*?\{|\\why\{|\\begin\{(" +
                        "|".join(sorted(ITEM_ENVS)) + r")\}")
     i = 0
     while True:
