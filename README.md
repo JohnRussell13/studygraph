@@ -1,9 +1,13 @@
-# gen-rel-rag
+# studygraph
 
-A retrieval-augmented question-answering agent over LaTeX lecture notes on general relativity
-and its mathematical foundations (manifolds, bundles, connections, spinors, field equations),
-with an evaluation suite, and a learning web app built on the notes' term graph. Everything runs locally and free: open models through Ollama,
-Postgres + pgvector in Docker, Arize Phoenix for traces and experiments.
+Turn LaTeX lecture notes into a study app: a knowledge map of the definitions, a graph of what
+needs what, quizzes written and graded from the notes' own examples, and a chat that answers from
+the notes with citations. Everything runs locally and free: open models through Ollama,
+Postgres + pgvector and Neo4j in Docker, Arize Phoenix for traces and experiments.
+
+It grew out of [gen-rel-rag](https://github.com/JohnRussell13/gen-rel-rag), the retrieval agent
+and evaluation suite it is built on; that repository keeps the RAG and evals part on its own.
+The first notes it was built for are on general relativity and its mathematical foundations.
 
 The notes themselves are a personal study pack and are not part of this repository; the code runs
 on any LaTeX notes with the same structure.
