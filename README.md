@@ -1,16 +1,30 @@
 # StudyGraph
 
-Turn your LaTeX lecture notes into a study app: a map of the definitions, a graph of what needs
-what, quizzes from the notes' own examples, and a chat that answers from the notes. Runs locally
-(Ollama, Docker). The retrieval and evals behind it: [gen-rel-rag](https://github.com/JohnRussell13/gen-rel-rag).
+I write my lecture notes in LaTeX. StudyGraph turns a set of them into a small study website
+that runs on your own computer:
 
-```bash
-ollama pull nomic-embed-text && ollama pull qwen2.5:3b
-uv sync
-mkdir -p courses/my-course       # your PDFs + one .zip of their LaTeX source
-uv run sg-app                    # http://localhost:8000; Ctrl-C stops, docker compose stop for the databases
-```
+- a list of every definition in the notes, and which ones you already know
+- for each definition: the notes' explanation, examples, and what you need to know first
+- a quiz on it, written by a local AI model from the notes' own examples
+- a chat where you can ask about the notes and get answers with references
+- a graph showing which definitions build on which
 
-The zip holds `notes/*.tex` (terms marked with `\defterm` and `\useterm`), `examples/ex*.tex`
-and optionally `history.tex`. An optional `courses/my-course/course.toml` sets `title` and
-`subject`. The first build takes about half an hour.
+Nothing goes to the internet: the AI model runs on your machine.
+
+## Try it
+
+You need Docker, Ollama and uv installed.
+
+    ollama pull nomic-embed-text && ollama pull qwen2.5:3b
+    uv sync
+    uv run sg-app
+
+Open http://localhost:8000. Ctrl-C stops it.
+
+## Your own notes
+
+Make a folder `courses/<name>/` with a zip of the notes' LaTeX source. The app reads it the next
+time it starts (the first time takes about half an hour). The notes need a fixed LaTeX layout:
+`notes/*.tex` with terms marked by `\defterm` and `\useterm`, and `examples/ex*.tex`.
+
+How it works inside: [docs/architecture.md](docs/architecture.md).

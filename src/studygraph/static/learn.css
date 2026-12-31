@@ -6,7 +6,7 @@ body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 "
 a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .mono { font-family: "Geist Mono", ui-monospace, monospace; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 24px;
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 24px; min-height: 66px;
          background: #fff; border-bottom: 1px solid var(--line); }
 .brand { font-weight: 600; font-size: 20px; color: inherit; text-decoration: none; }
 nav { display: flex; gap: 4px; }
